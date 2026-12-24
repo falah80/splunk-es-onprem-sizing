@@ -1202,11 +1202,6 @@
         { name: "Bill of materials", widths: [42, 12, 14, 16, 12, 12, 78], rows: bomRows }
       ];
     }
-    function fileStamp() {
-      const now = new Date();
-      const p = (n) => String(n).padStart(2, "0");
-      return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate());
-    }
     function jsonStamp() {
       const now = new Date();
       const p = (n) => String(n).padStart(2, "0");
@@ -1335,11 +1330,11 @@
     });
     document.getElementById("pdf").addEventListener("click", () => {
       const pdf = buildReportPdf(pageModel());
-      saveBlob(new Blob([pdf], { type: "application/pdf" }), "Splunk-ES-Sizing-" + fileStamp() + ".pdf");
+      saveBlob(new Blob([pdf], { type: "application/pdf" }), "Splunk-ES-Sizing-single-site-" + jsonStamp() + ".pdf");
     });
     document.getElementById("xlsx").addEventListener("click", () => {
       const bytes = buildWorkbook(excelSheets(pageModel()));
-      saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-" + fileStamp() + ".xlsx");
+      saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-single-site-" + jsonStamp() + ".xlsx");
     });
     document.getElementById("pack").addEventListener("click", () => {
       const stamp = jsonStamp();
