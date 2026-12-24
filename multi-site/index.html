@@ -33,7 +33,7 @@
     }
     header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; font-weight: 600; }
     header p { margin: 0; color: #d6e2ec; font-size: 0.95rem; }
-    header nav { display: flex; gap: 0.45rem; margin-top: 0.8rem; }
+    header nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: 0.8rem; }
     header nav a {
       color: #d6e2ec;
       text-decoration: none;
@@ -43,6 +43,14 @@
       font-size: 0.85rem;
     }
     header nav a[aria-current="page"] { background: #fff; color: var(--navy); border-color: #fff; }
+    header nav a.workbook {
+      margin-left: 0.35rem;
+      background: var(--teal);
+      color: #fff;
+      border-color: var(--teal);
+      font-weight: 600;
+      padding: 0.28rem 0.85rem;
+    }
     main { max-width: 1180px; margin: 0 auto; padding: 1rem; }
     .status {
       border-radius: 8px;
@@ -236,6 +244,7 @@
     <nav>
       <a href="../">single-site</a>
       <a href="./" aria-current="page">multi-site</a>
+      <a class="workbook" href="../Splunk-ES-Sizing-Calculator-Multi-site%20v2.1.xlsx" download="Splunk-ES-Sizing-Calculator-Multi-site v2.1.xlsx">Download Calculator</a>
     </nav>
   </header>
   <main>
