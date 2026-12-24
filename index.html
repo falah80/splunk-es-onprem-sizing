@@ -77,7 +77,7 @@
       border-radius: 4px;
     }
     .block h3:first-child { margin-top: 0.45rem; }
-    label.row, .result {
+    label.row, .result, .mode-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 1.15rem 7.5rem 9.4rem;
       column-gap: 0.4rem;
@@ -86,8 +86,40 @@
       border-bottom: 1px solid #eef2f6;
       font-size: 0.92rem;
     }
-    label.row .name, .result > span:first-child { grid-column: 1; }
+    label.row .name, .result > span:first-child, .mode-row .name { grid-column: 1; }
     label.row input, label.row select, .result output { grid-column: 3; width: 7.5rem; margin: 0; }
+    label.row select.span-value {
+      grid-column: 3 / span 2;
+      width: 100%;
+      text-align: left;
+      font-size: 0.78rem;
+      padding-left: 0.4rem;
+    }
+    .modes {
+      grid-column: 3 / span 2;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.2rem;
+    }
+    .modes label {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .modes input[type="radio"] {
+      width: 1rem;
+      height: 1rem;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      accent-color: var(--teal);
+    }
+    input[readonly] { background: #fff8e0; }
     label.row span.hint, .result .unit { grid-column: 4; color: var(--muted); font-size: 0.78rem; line-height: 1.2; }
     input, select {
       border: 1px solid #c5d0dc;
@@ -251,12 +283,32 @@
           <label class="row">Target IOPS per cold LUN <input name="iopsTarget" type="number" min="0" step="1" value="4000"> <span class="hint">if cold is searched often</span></label>
 
           <h3>Server building blocks</h3>
-          <label class="row">Indexer physical cores <input name="idxCores" type="number" min="0" step="1" value="24"> <span class="hint">cores</span></label>
-          <label class="row">Indexer RAM <input name="idxRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
-          <label class="row">Enterprise Security search heads <input name="esCount" type="number" min="0" step="1" value="3"> <span class="hint">servers</span></label>
+          <label class="row">Indexer physical cores
+            <select name="idxCores" class="span-value">
+              <option value="12">Minimum, 12 cores (24 vCPU)</option>
+              <option value="24" selected>Mid-range, 24 cores (48 vCPU)</option>
+              <option value="48">High-performance, 48 cores (96 vCPU)</option>
+            </select>
+          </label>
+          <label class="row">Indexer RAM <input name="idxRam" type="number" min="0" step="1" value="64"> <span class="hint">ES min 32 GB</span></label>
+          <div class="mode-row">
+            <span class="name">Enterprise Security search heads</span>
+            <span class="modes">
+              <label><input type="radio" name="esMode" value="single"> Single instance</label>
+              <label><input type="radio" name="esMode" value="cluster" checked> Clustered</label>
+            </span>
+          </div>
+          <label class="row">Enterprise Security search head count <input name="esCount" type="number" min="3" step="1" value="3"> <span class="hint">servers</span></label>
           <label class="row">Enterprise Security search head cores <input name="esCores" type="number" min="0" step="1" value="16"> <span class="hint">physical cores (32 vCPU)</span></label>
           <label class="row">Enterprise Security search head RAM <input name="esRam" type="number" min="0" step="1" value="128"> <span class="hint">GB</span></label>
-          <label class="row">Ad-hoc search heads <input name="ahCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <div class="mode-row">
+            <span class="name">Ad-hoc search heads</span>
+            <span class="modes">
+              <label><input type="radio" name="ahMode" value="single" checked> Single instance</label>
+              <label><input type="radio" name="ahMode" value="cluster"> Clustered</label>
+            </span>
+          </div>
+          <label class="row">Ad-hoc search head count <input name="ahCount" type="number" min="1" step="1" value="1" readonly> <span class="hint">servers</span></label>
           <label class="row">Ad-hoc search head cores <input name="ahCores" type="number" min="0" step="1" value="16"> <span class="hint">cores</span></label>
           <label class="row">Ad-hoc search head RAM <input name="ahRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
           <label class="row">Cluster managers <input name="cmCount" type="number" min="0" step="1" value="2"> <span class="hint">servers</span></label>
@@ -367,19 +419,21 @@
       const sfOk = p.sf <= p.rf;
       const peersOk = survivors >= 1 && indexers > p.failures;
       const raidOk = p.nvmeCount >= 2 && p.nvmeCount % 2 === 0;
-      const esOk = p.esCount >= 3 && p.esCount % 2 === 1;
+      const esOk = p.esMode === "single" ? p.esCount === 1 : p.esCount >= 3 && p.esCount % 2 === 1;
+      const ahOk = p.ahMode === "single" ? p.ahCount === 1 : p.ahCount >= 3 && p.ahCount % 2 === 1;
       const depOk = !(p.ahCount >= 3 && p.depCount < 2);
       const servers = indexers + p.esCount + p.ahCount + p.cmCount + p.depCount + p.lmCount + p.dsCount;
       const cores = indexers * p.idxCores + p.esCount * p.esCores + p.ahCount * p.ahCores + p.cmCount * p.cmCores + p.depCount * p.depCores + p.lmCount * p.lmCores + p.dsCount * p.dsCores;
       const ram = indexers * p.idxRam + p.esCount * p.esRam + p.ahCount * p.ahRam + p.cmCount * p.cmRam + p.depCount * p.depRam + p.lmCount * p.lmRam + p.dsCount * p.dsRam;
-      const ready = withinRate && hotFits && sfOk && peersOk && raidOk && esOk && depOk;
+      const ready = withinRate && hotFits && sfOk && peersOk && raidOk && esOk && ahOk && depOk;
       return {
         base, indexers, perUp, perOne, perFail, withinRate, gbPerDay, hotIndex, dma, hotTotal, cold,
         online: hotTotal + cold, frozenFrac, frozenData, frozenProv, frozenBuyOne, frozenBuyAll,
         sizingPeers, survivors, hotSurvivor, hotRequired, raidUsable, hotFits, minDrives, coldRequired, coldLun,
         nvmeDrives, nvmeRaw, nvmeUsable, san, iopsMin: indexers * p.iopsMin, iopsTarget: indexers * p.iopsTarget,
         steadyHot, steadyHotFill, steadyCold, steadyColdFill, failHot, failHotFill, failCold, failColdFill,
-        sfOk, peersOk, raidOk, esOk, depOk, servers, cores, ram, ready, rate: p.rate, nvmeTb: p.nvmeTb, nvmeCount: p.nvmeCount,
+        sfOk, peersOk, raidOk, esOk, ahOk, depOk, servers, cores, ram, ready, rate: p.rate, nvmeTb: p.nvmeTb, nvmeCount: p.nvmeCount,
+        esMode: p.esMode, ahMode: p.ahMode,
         esCount: p.esCount, esCores: p.esCores, esRam: p.esRam,
         ahCount: p.ahCount, ahCores: p.ahCores, ahRam: p.ahRam,
         cmCount: p.cmCount, cmCores: p.cmCores, cmRam: p.cmRam,
@@ -399,8 +453,8 @@
         fill: num(form, "fillPct") / 100, nvmeTb: num(form, "nvmeTb"), nvmeCount: num(form, "nvmeCount"),
         coldStep: num(form, "coldStep"), frozenStep: num(form, "frozenStep"), iopsMin: num(form, "iopsMin"),
         iopsTarget: num(form, "iopsTarget"), idxCores: num(form, "idxCores"), idxRam: num(form, "idxRam"),
-        esCount: num(form, "esCount"), esCores: num(form, "esCores"), esRam: num(form, "esRam"),
-        ahCount: num(form, "ahCount"), ahCores: num(form, "ahCores"), ahRam: num(form, "ahRam"),
+        esMode: form.elements.esMode.value, esCount: num(form, "esCount"), esCores: num(form, "esCores"), esRam: num(form, "esRam"),
+        ahMode: form.elements.ahMode.value, ahCount: num(form, "ahCount"), ahCores: num(form, "ahCores"), ahRam: num(form, "ahRam"),
         cmCount: num(form, "cmCount"), cmCores: num(form, "cmCores"), cmRam: num(form, "cmRam"),
         depCount: num(form, "depCount"), depCores: num(form, "depCores"), depRam: num(form, "depRam"),
         lmCount: num(form, "lmCount"), lmCores: num(form, "lmCores"), lmRam: num(form, "lmRam"),
@@ -488,7 +542,8 @@
           checkRow("Search factor is within the replication factor", r.sfOk, "No — search factor cannot exceed replication factor"),
           checkRow("Enough indexers to absorb the failure count", r.peersOk, "No — add indexers or lower the failure count"),
           checkRow("NVMe count is valid for RAID 10", r.raidOk, "No — use an even number of drives, at least 2"),
-          checkRow("Enterprise Security search head count", r.esOk, "Use an odd number of at least 3"),
+          checkRow("Enterprise Security search head count", r.esOk, r.esMode === "single" ? "Single instance is 1 search head" : "Use an odd number of at least 3"),
+          checkRow("Ad-hoc search head count", r.ahOk, r.ahMode === "single" ? "Single instance is 1 search head" : "Use an odd number of at least 3"),
           checkRow("Deployer per search head cluster", r.depOk, "Add a deployer for the ad-hoc cluster")
         ]]
       ];
@@ -553,12 +608,12 @@
       frozenStep: "Procurement step. 10 TB rounds 68.4 TB up to 70 TB.",
       iopsMin: "Splunk's floor for a volume that holds Splunk data.",
       iopsTarget: "Splunk's shared-storage example for SSD-class search. Use this when investigators routinely search past 90 days.",
-      idxCores: "Mid-range indexer. 48 vCPU at 2 GHz or faster. High-performance is 48 cores.",
-      idxRam: "Mid-range memory. High-performance is 128 GB. Enterprise Security minimum is 32 GB.",
-      esCount: "A search head cluster needs at least 3, and an odd number.",
+      idxCores: "Splunk reference indexer builds. Minimum is 12 physical cores (24 vCPU). Mid-range is 24 physical cores (48 vCPU). High-performance is 48 physical cores (96 vCPU). vCPU counts assume two vCPUs per physical core.",
+      idxRam: "Splunk reference minimum is 12 GB. Enterprise Security requires at least 32 GB on each indexer. Mid-range is 64 GB. High-performance is 128 GB.",
+      esCount: "Single instance is one search head. Clustered sets the count to at least 3, and the count stays an odd number.",
       esCores: "Published Enterprise Security search head specification: 16 physical cores, which is 32 vCPU. RAM stays above the 32 GB minimum.",
       esRam: "Detections and asset lookups are memory-heavy at this ingest.",
-      ahCount: "Does not run Enterprise Security. Use 3, plus a second deployer, if ad-hoc search must survive a host failure.",
+      ahCount: "Does not run Enterprise Security. Single instance is one search head. Clustered sets the count to at least 3 and needs a second deployer. RAM stays at the 64 GB recommendation.",
       ahCores: "Platform minimum for a search head is 16 cores.",
       ahRam: "Platform minimum RAM is 12 GB. 64 GB is the recommendation for this ingest.",
       cmCount: "Active and standby.",
@@ -1035,10 +1090,22 @@
       const inputGroups = [];
       const inputs = [];
       let inputGroup = null;
-      for (const el of form.querySelectorAll("h3, label.row")) {
+      for (const el of form.querySelectorAll("h3, label.row, .mode-row")) {
         if (el.tagName === "H3") {
           inputGroup = { title: el.textContent.trim(), rows: [] };
           inputGroups.push(inputGroup);
+          continue;
+        }
+        if (el.classList.contains("mode-row")) {
+          const checked = el.querySelector("input:checked");
+          const row = {
+            label: el.querySelector(".name").textContent.trim(),
+            value: checked ? checked.closest("label").textContent.replace(/\s+/g, " ").trim() : "",
+            unit: "",
+            note: ""
+          };
+          inputGroup.rows.push(row);
+          inputs.push(row);
           continue;
         }
         const field = el.querySelector("input, select");
@@ -1161,10 +1228,32 @@
         el.before(btn);
       }
     }
+    function applySearchHeadMode(modeName, countName) {
+      const mode = form.elements[modeName].value;
+      const count = form.elements[countName];
+      if (mode === "single") {
+        count.value = "1";
+        count.min = "1";
+        count.max = "1";
+        count.readOnly = true;
+      } else {
+        const wasLocked = count.readOnly;
+        count.readOnly = false;
+        count.min = "3";
+        count.removeAttribute("max");
+        if (wasLocked || !(Number(count.value) >= 3)) count.value = "3";
+      }
+    }
     function refresh() { render(calculate(readForm(form))); }
-    form.addEventListener("input", refresh);
+    form.addEventListener("input", (event) => {
+      if (event.target.name === "esMode") applySearchHeadMode("esMode", "esCount");
+      if (event.target.name === "ahMode") applySearchHeadMode("ahMode", "ahCount");
+      refresh();
+    });
     document.getElementById("reset").addEventListener("click", () => {
       for (const [key, value] of defaults.entries()) form.elements[key].value = value;
+      applySearchHeadMode("esMode", "esCount");
+      applySearchHeadMode("ahMode", "ahCount");
       refresh();
     });
     document.getElementById("pdf").addEventListener("click", () => {
@@ -1177,6 +1266,8 @@
     });
     structureRows();
     attachNotes();
+    applySearchHeadMode("esMode", "esCount");
+    applySearchHeadMode("ahMode", "ahCount");
     refresh();
   </script>
 </body>
