@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, field
 
 from template.sizing import (
-    INDEXER_CORES, INDEXER_TIER, excel_roundup, site_name,
+    INDEXER_CORES, INDEXER_TIER, downloaded_at, excel_roundup, site_name,
     _customer, _date, _fail, _flag, _number, _nvme, _version, _whole,
 )
 
@@ -63,7 +63,7 @@ def normalize(payload):
         "cmCount", "cmCores", "cmRam", "depCount", "depCores", "depRam",
         "lmCount", "lmCores", "lmRam", "dsCount", "dsCores", "dsRam",
     )
-    optional = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared", "site")
+    optional = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared", "site", "downloadedAt")
     unknown = sorted(set(payload) - set(required) - set(optional))
     if unknown:
         _fail("Unknown input: " + ", ".join(unknown) + ".")
@@ -80,6 +80,7 @@ def normalize(payload):
         "customer": _customer(payload.get("customer")),
         "prepared": _date(payload.get("prepared")),
         "site": site,
+        "downloadedAt": downloaded_at(payload.get("downloadedAt")),
         "ingest": _number(payload["ingest"], "ingest", 0.01, 100000),
         "site1Share": _number(payload["site1Share"], "site1Share", 0, 100) / 100,
         "rate": _number(payload["rate"], "rate", 1, 1000),

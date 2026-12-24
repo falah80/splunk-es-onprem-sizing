@@ -28,7 +28,7 @@ _REQUIRED = (
     "lmCount", "lmCores", "lmRam",
     "dsCount", "dsCores", "dsRam",
 )
-_OPTIONAL = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared", "site")
+_OPTIONAL = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared", "site", "downloadedAt")
 SITES = ("single-site", "multi-site")
 
 
@@ -102,6 +102,25 @@ def _version(value, name, default):
     return text
 
 
+def downloaded_at(value):
+    """Clock stamp written into the calculator JSON. It is not used as a path."""
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str):
+        _fail("downloadedAt must be a date and time.")
+    import re
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}-\d{4}", value) is None:
+        _fail("downloadedAt must be YYYY-MM-DD-HHMM.")
+    year, month, day, clock = value.split("-")
+    hour, minute = int(clock[:2]), int(clock[2:])
+    from datetime import datetime
+    try:
+        datetime(int(year), int(month), int(day), hour, minute)
+    except ValueError:
+        _fail("downloadedAt must be a real date and time.")
+    return value
+
+
 def site_name(value):
     """The calculator page is the only source of single-site or multi-site."""
     if value is None or value == "":
@@ -169,6 +188,7 @@ def normalize(payload):
         "customer": _customer(payload.get("customer")),
         "prepared": _date(payload.get("prepared")),
         "site": site_name(payload.get("site")),
+        "downloadedAt": downloaded_at(payload.get("downloadedAt")),
         "ingest": _number(payload["ingest"], "ingest", 0.01, 100000),
         "rate": _number(payload["rate"], "rate", 1, 1000),
         "spares": _whole(payload["spares"], "spares", 0, 100),

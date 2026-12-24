@@ -1207,6 +1207,11 @@
       const p = (n) => String(n).padStart(2, "0");
       return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate());
     }
+    function jsonStamp() {
+      const now = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate()) + "-" + p(now.getHours()) + p(now.getMinutes());
+    }
     function saveBlob(blob, name) {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(blob);
@@ -1265,6 +1270,7 @@
       return {
         schema: "splunk-es-cmp-sizing/1",
         site: "single-site",
+        downloadedAt: jsonStamp(),
         enterpriseVersion: "10.5",
         esVersion: "8.8",
         ingest: formValues.ingest,
@@ -1336,8 +1342,10 @@
       saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-" + fileStamp() + ".xlsx");
     });
     document.getElementById("pack").addEventListener("click", () => {
-      const json = JSON.stringify(documentInputs(), null, 2);
-      saveBlob(new Blob([json], { type: "application/json" }), "splunk-es-cmp-inputs-single-site-" + fileStamp() + ".json");
+      const stamp = jsonStamp();
+      const payload = documentInputs();
+      payload.downloadedAt = stamp;
+      saveBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), "splunk-es-cmp-inputs-single-site-" + stamp + ".json");
     });
     structureRows();
     attachNotes();
