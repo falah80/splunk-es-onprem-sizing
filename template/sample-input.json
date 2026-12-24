@@ -1,5 +1,6 @@
 {
   "schema": "splunk-es-cmp-sizing/1",
+  "site": "single-site",
   "enterpriseVersion": "10.5",
   "esVersion": "8.8",
   "ingest": 1000,

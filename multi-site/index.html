@@ -333,8 +333,9 @@
             <button type="button" id="reset">Reset to the recommendation</button>
             <button type="button" class="primary" id="pdf">Download PDF</button>
             <button type="button" class="primary" id="xlsx">Download Excel</button>
+            <button type="button" class="primary" id="pack">Download document inputs</button>
           </div>
-          <p class="export-note">PDF and Excel save the numbers currently on this page. The Excel file is a snapshot, so editing it does not recalculate. The multi-site workbook in this project still does. The CMP Word and PowerPoint template reads the single-site page.</p>
+          <p class="export-note">PDF and Excel save the numbers currently on this page. The Excel file is a snapshot, so editing it does not recalculate. Document inputs is the JSON file the CMP Word and PowerPoint template reads. This page marks those documents as multi-site.</p>
         </form>
       </section>
 
@@ -1305,6 +1306,69 @@
     document.getElementById("xlsx").addEventListener("click", () => {
       const bytes = buildWorkbook(excelSheets(pageModel()));
       saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-Multi-site-" + fileStamp() + ".xlsx");
+    });
+    function documentInputs() {
+      const formValues = readForm(form);
+      return {
+        schema: "splunk-es-cmp-sizing/2",
+        site: "multi-site",
+        enterpriseVersion: "10.5",
+        esVersion: "8.8",
+        ingest: formValues.ingest,
+        site1Share: num(form, "site1Share"),
+        rate: formValues.rate,
+        spares: formValues.spares,
+        failures: formValues.failures,
+        acceptAll: formValues.acceptAll,
+        hotDays: formValues.hotDays,
+        coldDays: formValues.coldDays,
+        frozenDays: formValues.frozenDays,
+        frozenCopies: formValues.frozenCopies,
+        originRaw: formValues.originRaw,
+        minRaw: formValues.minRaw,
+        totalRaw: formValues.totalRaw,
+        originSearch: formValues.originSearch,
+        minSearch: formValues.minSearch,
+        totalSearch: formValues.totalSearch,
+        rawPct: num(form, "rawPct"),
+        tsidxPct: num(form, "tsidxPct"),
+        dmaFactor: formValues.dmaFactor,
+        dmaDays: formValues.dmaDays,
+        dmaTimesSf: formValues.dmaTimesSf,
+        frozenTsidx: formValues.frozenTsidx,
+        fillPct: num(form, "fillPct"),
+        nvmeTb: formValues.nvmeTb,
+        nvmeCount: formValues.nvmeCount,
+        coldStep: formValues.coldStep,
+        frozenStep: formValues.frozenStep,
+        iopsMin: formValues.iopsMin,
+        iopsTarget: formValues.iopsTarget,
+        idxCores: formValues.idxCores,
+        idxRam: formValues.idxRam,
+        es1: formValues.es1,
+        es2: formValues.es2,
+        esCores: formValues.esCores,
+        esRam: formValues.esRam,
+        ah1: formValues.ah1,
+        ah2: formValues.ah2,
+        ahCores: formValues.ahCores,
+        ahRam: formValues.ahRam,
+        cmCount: formValues.cmCount,
+        cmCores: formValues.cmCores,
+        cmRam: formValues.cmRam,
+        depCores: formValues.depCores,
+        depRam: formValues.depRam,
+        lmCount: formValues.lmCount,
+        lmCores: formValues.lmCores,
+        lmRam: formValues.lmRam,
+        dsCount: formValues.dsCount,
+        dsCores: formValues.dsCores,
+        dsRam: formValues.dsRam
+      };
+    }
+    document.getElementById("pack").addEventListener("click", () => {
+      const json = JSON.stringify(documentInputs(), null, 2);
+      saveBlob(new Blob([json], { type: "application/json" }), "splunk-es-cmp-inputs-multi-site-" + fileStamp() + ".json");
     });
     structureRows();
     attachNotes();

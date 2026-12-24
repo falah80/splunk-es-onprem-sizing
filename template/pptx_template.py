@@ -9,7 +9,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from template.text import (
-    PRODUCT, es_label, es_runs, frozen_phrase, gb, long_date, management_count, n, tb,
+    PRODUCT, document_stamp, es_label, es_runs, frozen_phrase, gb, management_count, n, tb,
 )
 
 SLIDE_W = Inches(13.333)
@@ -132,13 +132,13 @@ def kpi(slide, left, top, width, height, value, label):
 
 def build_pptx(sizing, path):
     p = sizing.raw
-    prepared = long_date(p["prepared"])
-    footer = f"{PRODUCT}  ·  {gb(p['ingest'])}/day  ·  {prepared}"
+    stamp = document_stamp(p)
+    footer = f"{PRODUCT}  ·  {stamp}"
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
     prs.core_properties.title = PRODUCT
-    prs.core_properties.subject = f"On-premises CMP sizing template for {gb(p['ingest'])} per day"
+    prs.core_properties.subject = f"On-premises CMP sizing template for {gb(p['ingest'])} per day, {stamp}"
     prs.core_properties.category = "Sizing template"
 
     slide = prs.slides.add_slide(prs.slide_layouts[6])
@@ -148,7 +148,7 @@ def build_pptx(sizing, path):
     add_text(slide, Inches(0.7), Inches(1.85), Inches(12), Inches(1.7), "Splunk Enterprise\nand Splunk Enterprise Security\nEditions CMP", size=32, bold=True, color=P_WHITE)
     add_text(
         slide, Inches(0.7), Inches(4.15), Inches(11.5), Inches(0.4),
-        f"Enterprise {p['enterpriseVersion']}   ·   Enterprise Security {p['esVersion']}   ·   {gb(p['ingest'])} per day   ·   single site   ·   Linux   ·   {prepared}",
+        f"Enterprise {p['enterpriseVersion']}   ·   Enterprise Security {p['esVersion']}   ·   {gb(p['ingest'])} per day   ·   Linux\n{stamp}",
         size=16, color=RGBColor(0xC5, 0xD0, 0xDC),
     )
     customer = (p["customer"] + "\n") if p["customer"] else ""

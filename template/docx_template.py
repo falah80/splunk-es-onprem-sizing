@@ -10,8 +10,8 @@ from docx.oxml.ns import qn as wqn
 from docx.shared import Cm, Pt as DocPt, RGBColor as DocRGB
 
 from template.text import (
-    PRODUCT, ah_label, ah_runs, es_label, es_runs, frozen_phrase,
-    gb, long_date, management_count, n, roles, tb,
+    PRODUCT, ah_label, ah_runs, document_stamp, es_label, es_runs, frozen_phrase,
+    gb, long_datetime, management_count, n, roles, tb,
 )
 
 NAVY = "0F2C4C"
@@ -168,7 +168,8 @@ def _cpu(cores):
 
 def build_docx(sizing, path):
     p = sizing.raw
-    prepared = long_date(p["prepared"])
+    stamp = document_stamp(p)
+    prepared = long_datetime(p.get("generatedAt"))
     doc = Document()
     section = doc.sections[0]
     section.page_width = Cm(21.0)
@@ -185,7 +186,7 @@ def build_docx(sizing, path):
     normal.font.color.rgb = DocRGB.from_string(INK)
     _footer(
         section.footer.paragraphs[0],
-        f"{PRODUCT}  ·  Enterprise {p['enterpriseVersion']}  ·  ES {p['esVersion']}  ·  {prepared}  ·  ",
+        f"{PRODUCT}  ·  {p['site']}  ·  {prepared}  ·  ",
     )
     section.first_page_footer.paragraphs[0].text = ""
 
@@ -195,9 +196,10 @@ def build_docx(sizing, path):
     _para(doc, "Editions CMP", size=22, bold=True, color=NAVY, before=0, after=12)
     version_line = (
         f"Enterprise {p['enterpriseVersion']}  ·  Enterprise Security {p['esVersion']}  ·  "
-        f"{gb(p['ingest'])} per day  ·  single site  ·  Linux"
+        f"{gb(p['ingest'])} per day  ·  Linux"
     )
-    _para(doc, version_line, size=14, color=MUTED, after=8)
+    _para(doc, version_line, size=14, color=MUTED, after=2)
+    _para(doc, stamp, size=14, bold=True, color=NAVY, after=8)
     if p["customer"]:
         _para(doc, p["customer"], size=14, bold=True, color=NAVY, after=8)
     _para(
@@ -219,7 +221,7 @@ def build_docx(sizing, path):
     status = "Inputs satisfy the design rules." if sizing.ready else "Review the failed checks in section 1 before using these numbers."
     _para(
         doc,
-        f"{prepared}. Planning estimate from published Splunk sizing ratios. {status} "
+        f"{stamp}. Planning estimate from published Splunk sizing ratios. {status} "
         "Enterprise Security at 1 TB/day is the point at which Splunk asks for a Professional Services review.",
         size=10, color=MUTED, before=14,
     )
@@ -386,12 +388,13 @@ def build_docx(sizing, path):
     _bullet(doc, "Splunk Enterprise, indexer cluster storage guidance. Planning split for the cluster example: raw data about 15 percent of original size, tsidx about 35 percent. Raw copies follow the replication factor. Searchable copies follow the search factor.")
     _bullet(doc, "Splunk Validated Architectures. Category C13: Enterprise Security on a dedicated search head cluster. Additional search heads or search head clusters are how premium-app workloads stay isolated. Each search head cluster has its own deployer.")
     _para(doc, "This document is a planning estimate produced from the online calculator inputs. It is not a Splunk Professional Services sizing. Confirm the design with Splunk before the hardware order, and confirm the compression ratio with a sample of the data that will actually be indexed.", size=10, color=MUTED, before=8)
+    _para(doc, stamp, size=11, bold=True, color=NAVY, before=8)
 
     core = doc.core_properties
     core.title = PRODUCT
-    core.subject = f"On-premises CMP sizing template for {gb(p['ingest'])} per day"
+    core.subject = f"On-premises CMP sizing template for {gb(p['ingest'])} per day, {stamp}"
     core.category = "Sizing template"
-    core.comments = "Generated from the online calculator inputs. Single site. Splunk SOAR is not included."
+    core.comments = f"Generated from the online calculator. {stamp}. Splunk SOAR is not included."
     doc.save(path)
 
 

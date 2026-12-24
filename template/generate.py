@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,11 +18,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from template.docx_template import build_docx
+from template.multisite import calculate as calculate_multi
+from template.multisite_docs import build_multisite_docx, build_multisite_pptx
 from template.pptx_template import build_pptx
-from template.sizing import MAX_JSON_BYTES, InputError, calculate
-
-DOCX_NAME = "Splunk-Enterprise-and-ES-Editions-CMP.docx"
-PPTX_NAME = "Splunk-Enterprise-and-ES-Editions-CMP.pptx"
+from template.sizing import MAX_JSON_BYTES, InputError, calculate, site_name
+from template.text import file_stamp
 
 
 def _load(path):
@@ -51,20 +52,33 @@ def _out_dir(path):
 
 
 def _target(directory, name):
-    if Path(name).name != name:
+    if Path(name).name != name or not name.startswith("Splunk-Enterprise-and-ES-Editions-CMP-"):
         raise InputError("The output file name is fixed by the template.")
+    directory = directory.resolve()
     target = (directory / name).resolve()
     if target.parent != directory:
         raise InputError("The output file must stay inside the output directory.")
     return target
 
 
-def generate(payload, directory):
-    sizing = calculate(payload)
-    docx_path = _target(directory, DOCX_NAME)
-    pptx_path = _target(directory, PPTX_NAME)
-    build_docx(sizing, docx_path)
-    build_pptx(sizing, pptx_path)
+def generate(payload, directory, when=None):
+    if not isinstance(payload, dict):
+        raise InputError("The calculator file must be a JSON object.")
+    site = site_name(payload.get("site"))
+    moment = when or datetime.now().replace(second=0, microsecond=0)
+    if site == "multi-site":
+        sizing = calculate_multi(payload)
+        build_word, build_slides = build_multisite_docx, build_multisite_pptx
+    else:
+        sizing = calculate(payload)
+        build_word, build_slides = build_docx, build_pptx
+    sizing.raw["site"] = site
+    sizing.raw["generatedAt"] = moment
+    stamp = file_stamp(site, moment)
+    docx_path = _target(directory, f"Splunk-Enterprise-and-ES-Editions-CMP-{stamp}.docx")
+    pptx_path = _target(directory, f"Splunk-Enterprise-and-ES-Editions-CMP-{stamp}.pptx")
+    build_word(sizing, docx_path)
+    build_slides(sizing, pptx_path)
     return sizing, docx_path, pptx_path
 
 

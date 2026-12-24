@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, datetime
 
 MONTHS = (
     "", "January", "February", "March", "April", "May", "June",
@@ -41,6 +41,19 @@ def gb(number):
 def long_date(value):
     current = value or date.today()
     return f"{current.day} {MONTHS[current.month]} {current.year}"
+
+
+def long_datetime(value):
+    current = value or datetime.now()
+    return f"{current.day} {MONTHS[current.month]} {current.year}, {current.strftime('%H:%M')}"
+
+
+def document_stamp(raw):
+    return f"{raw['site']}  ·  {long_datetime(raw.get('generatedAt'))}"
+
+
+def file_stamp(site, when):
+    return f"{site}-{when.strftime('%Y-%m-%d-%H%M')}"
 
 
 def tier_lower(sizing):

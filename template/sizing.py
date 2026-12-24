@@ -28,7 +28,8 @@ _REQUIRED = (
     "lmCount", "lmCores", "lmRam",
     "dsCount", "dsCores", "dsRam",
 )
-_OPTIONAL = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared")
+_OPTIONAL = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared", "site")
+SITES = ("single-site", "multi-site")
 
 
 class InputError(ValueError):
@@ -101,6 +102,18 @@ def _version(value, name, default):
     return text
 
 
+def site_name(value):
+    """The calculator page is the only source of single-site or multi-site."""
+    if value is None or value == "":
+        return "single-site"
+    if not isinstance(value, str):
+        _fail("site must be single-site or multi-site.")
+    text = value.strip().lower().replace(" ", "-")
+    if text in SITES:
+        return text
+    _fail("site must be single-site or multi-site.")
+
+
 def _customer(value):
     if value is None or value == "":
         return ""
@@ -155,6 +168,7 @@ def normalize(payload):
         "esVersion": _version(payload.get("esVersion"), "esVersion", "8.8"),
         "customer": _customer(payload.get("customer")),
         "prepared": _date(payload.get("prepared")),
+        "site": site_name(payload.get("site")),
         "ingest": _number(payload["ingest"], "ingest", 0.01, 100000),
         "rate": _number(payload["rate"], "rate", 1, 1000),
         "spares": _whole(payload["spares"], "spares", 0, 100),

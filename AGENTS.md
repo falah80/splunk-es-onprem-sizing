@@ -16,10 +16,12 @@ Run this when someone asks for the CMP sizing document, the Word template, or th
 python3 template/generate.py --input path/to/splunk-es-cmp-inputs.json --out-dir .
 ```
 
-4. The command writes only these two files:
+4. The command writes two files. The names append the page and the time the documents were generated:
 
-- `Splunk-Enterprise-and-ES-Editions-CMP.docx`
-- `Splunk-Enterprise-and-ES-Editions-CMP.pptx`
+- `Splunk-Enterprise-and-ES-Editions-CMP-single-site-YYYY-MM-DD-HHMM.docx`
+- `Splunk-Enterprise-and-ES-Editions-CMP-single-site-YYYY-MM-DD-HHMM.pptx`
+
+A file from the multi-site page uses `multi-site` in that same position. The cover, the footer, and the last line of the Word document repeat that site name and the same date and time. Do not rename the files.
 
 5. Read the first line of the command output. If it says `Review`, list the failed checks and do not describe the pack as ready to order. If it says `Ready`, the inputs match the design rules.
 6. Give the user the two files. The Word document is the full template. The PowerPoint document is the same design as slides.

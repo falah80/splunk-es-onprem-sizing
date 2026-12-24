@@ -1264,6 +1264,7 @@
       const formValues = readForm(form);
       return {
         schema: "splunk-es-cmp-sizing/1",
+        site: "single-site",
         enterpriseVersion: "10.5",
         esVersion: "8.8",
         ingest: formValues.ingest,
@@ -1336,7 +1337,7 @@
     });
     document.getElementById("pack").addEventListener("click", () => {
       const json = JSON.stringify(documentInputs(), null, 2);
-      saveBlob(new Blob([json], { type: "application/json" }), "splunk-es-cmp-inputs-" + fileStamp() + ".json");
+      saveBlob(new Blob([json], { type: "application/json" }), "splunk-es-cmp-inputs-single-site-" + fileStamp() + ".json");
     });
     structureRows();
     attachNotes();

@@ -18,6 +18,6 @@ To fill the template from the current calculator page, download **Document input
 python3 template/generate.py --input path/to/splunk-es-cmp-inputs.json --out-dir .
 ```
 
-`AGENTS.md` is the procedure an agent follows for that command. The generator writes only the two CMP template files.
+`AGENTS.md` is the procedure an agent follows for that command. The generator writes the Word and PowerPoint files with the page name and the time appended, for example `Splunk-Enterprise-and-ES-Editions-CMP-single-site-2026-12-24-1605.docx`. The multi-site page uses `multi-site` in that name.
 
 The calculator opens on the same design as the documents: 9 mid-range indexers, cold data on SAN, frozen archive off the indexers, a 3-node Enterprise Security search head cluster at 16 physical cores (32 vCPU) and 128 GB each, and one ad-hoc search head.
