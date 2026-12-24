@@ -6,7 +6,8 @@ Planning pack for Splunk Enterprise 10.5 with Enterprise Security 8.8 at 1,000 G
 | --- | --- |
 | [Splunk-ES-10.5-Sizing-Recommendation.docx](Splunk-ES-10.5-Sizing-Recommendation.docx) | Full recommendation |
 | [Splunk-ES-10.5-Sizing-Recommendation.pptx](Splunk-ES-10.5-Sizing-Recommendation.pptx) | Slide summary |
-| [Splunk-ES-Sizing-Calculator.xlsx](Splunk-ES-Sizing-Calculator.xlsx) | Offline calculator, version 2. Yellow cells are inputs. It includes the NVMe size list, the three indexer builds, and single-instance or clustered search heads. |
+| [Splunk-ES-Sizing-Calculator-Single-site v2.1.xlsx](Splunk-ES-Sizing-Calculator-Single-site%20v2.1.xlsx) | Offline single-site calculator, version 2.1. Yellow cells are inputs. It includes the NVMe size list, the three indexer builds, and single-instance or clustered search heads. |
+| [Splunk-ES-Sizing-Calculator-Multi-site v2.1.xlsx](Splunk-ES-Sizing-Calculator-Multi-site%20v2.1.xlsx) | Offline two-site calculator, version 2.1. Indexer cores and RAM use the same reference builds and note as the single-site workbook. |
 | [Browser calculator](https://falah80.github.io/splunk-es-onprem-sizing/) | The same calculator as a web page. Yellow fields show the workbook notes, and the page can download a PDF, an Excel snapshot, or the JSON inputs for the document template. |
 | [multi-site](https://falah80.github.io/splunk-es-onprem-sizing/multi-site/) | Two-site version of the same page. Defaults are 7 indexers per site, Enterprise Security at site 1 only, and 25 servers. |
 | [Splunk-Enterprise-and-ES-Editions-CMP.docx](Splunk-Enterprise-and-ES-Editions-CMP.docx) | Standard Word template, filled from the calculator. The sample uses the 1,000 GB/day design. |
