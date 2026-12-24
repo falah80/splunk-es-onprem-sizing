@@ -231,7 +231,17 @@
           <label class="row">Fill limit <input name="fillPct" type="number" min="50" max="95" step="1" value="80"> <span class="hint">% full</span></label>
 
           <h3>Drives</h3>
-          <label class="row">NVMe drive size <input name="nvmeTb" type="number" min="0.01" step="0.01" value="15.36"> <span class="hint">TB each</span></label>
+          <label class="row">NVMe drive size
+            <select name="nvmeTb">
+              <option value="1.92">1.92</option>
+              <option value="3.84">3.84</option>
+              <option value="7.68">7.68</option>
+              <option value="15.36" selected>15.36</option>
+              <option value="30.72">30.72</option>
+              <option value="61.44">61.44</option>
+            </select>
+            <span class="hint">TB each</span>
+          </label>
           <label class="row">NVMe drives per indexer <input name="nvmeCount" type="number" min="2" step="1" value="4"> <span class="hint">even number, RAID 10</span></label>
           <label class="row">Round each cold LUN up to <input name="coldStep" type="number" min="1" step="1" value="1"> <span class="hint">TB</span></label>
           <label class="row">Round each frozen copy up to <input name="frozenStep" type="number" min="1" step="1" value="10"> <span class="hint">TB</span></label>
@@ -537,7 +547,7 @@
       dmaTimesSf: "Yes stores a summary with each searchable copy. The recommendation uses Yes, which turns 3.4 TB into 6.8 TB.",
       frozenTsidx: "No archives the raw journal only (about 70 TB a copy at the defaults). Yes archives the whole bucket so a thaw skips a rebuild (about 230 TB a copy).",
       fillPct: "Volumes are sized so a rebuild still lands near this full. 80% leaves 20% free.",
-      nvmeTb: "Enterprise NVMe capacity. 8 x 7.68 TB is the same RAID 10 usable space as 4 x 15.36 TB.",
+      nvmeTb: "Enterprise NVMe sizes sold for U.2 and E3.S: 1.92, 3.84, 7.68, 15.36, 30.72 and 61.44 TB. 8 x 7.68 TB is the same RAID 10 usable space as 4 x 15.36 TB.",
       nvmeCount: "RAID 10 needs an even count of at least 2. Usable space is half the raw capacity.",
       coldStep: "Procurement step. 1 TB rounds 79.1 TB up to 80 TB.",
       frozenStep: "Procurement step. 10 TB rounds 68.4 TB up to 70 TB.",
