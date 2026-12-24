@@ -7,6 +7,16 @@ Planning pack for Splunk Enterprise 10.5 with Enterprise Security 8.8 at 1,000 G
 | [Splunk-ES-10.5-Sizing-Recommendation.docx](Splunk-ES-10.5-Sizing-Recommendation.docx) | Full recommendation |
 | [Splunk-ES-10.5-Sizing-Recommendation.pptx](Splunk-ES-10.5-Sizing-Recommendation.pptx) | Slide summary |
 | [Splunk-ES-Sizing-Calculator.xlsx](Splunk-ES-Sizing-Calculator.xlsx) | Offline calculator, version 2. Yellow cells are inputs. It includes the NVMe size list, the three indexer builds, and single-instance or clustered search heads. |
-| [Browser calculator](https://falah80.github.io/splunk-es-onprem-sizing/) | The same calculator as a web page. Yellow fields show the workbook notes, and the page can download a PDF or an Excel snapshot. |
+| [Browser calculator](https://falah80.github.io/splunk-es-onprem-sizing/) | The same calculator as a web page. Yellow fields show the workbook notes, and the page can download a PDF, an Excel snapshot, or the JSON inputs for the document template. |
+| [Splunk-Enterprise-and-ES-Editions-CMP.docx](Splunk-Enterprise-and-ES-Editions-CMP.docx) | Standard Word template, filled from the calculator. The sample uses the 1,000 GB/day design. |
+| [Splunk-Enterprise-and-ES-Editions-CMP.pptx](Splunk-Enterprise-and-ES-Editions-CMP.pptx) | The same template as slides. |
+
+To fill the template from the current calculator page, download **Document inputs**, then run:
+
+```bash
+python3 template/generate.py --input path/to/splunk-es-cmp-inputs.json --out-dir .
+```
+
+`AGENTS.md` is the procedure an agent follows for that command. The generator writes only the two CMP template files.
 
 The calculator opens on the same design as the documents: 9 mid-range indexers, cold data on SAN, frozen archive off the indexers, a 3-node Enterprise Security search head cluster at 16 physical cores (32 vCPU) and 128 GB each, and one ad-hoc search head.
