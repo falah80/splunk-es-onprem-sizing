@@ -3,6 +3,7 @@
 
 Usage:
     python3 template/generate.py --input template/sample-input.json --out-dir .
+    python3 template/generate.py --input template/sample-input-multisite.json --out-dir .
 """
 
 from __future__ import annotations

@@ -44,6 +44,10 @@ class MultiSizing:
     def vcpu(self):
         return self.raw["idxCores"] * 2
 
+    @property
+    def mbps(self):
+        return self.raw["ingest"] * 8000 / 86400
+
 
 def normalize(payload):
     if not isinstance(payload, dict):
@@ -56,7 +60,7 @@ def normalize(payload):
         "fillPct", "nvmeTb", "nvmeCount", "coldStep", "frozenStep",
         "iopsMin", "iopsTarget", "idxCores", "idxRam",
         "es1", "es2", "esCores", "esRam", "ah1", "ah2", "ahCores", "ahRam",
-        "cmCount", "cmCores", "cmRam", "depCores", "depRam",
+        "cmCount", "cmCores", "cmRam", "depCount", "depCores", "depRam",
         "lmCount", "lmCores", "lmRam", "dsCount", "dsCores", "dsRam",
     )
     optional = ("schema", "enterpriseVersion", "esVersion", "customer", "prepared", "site")
@@ -118,6 +122,7 @@ def normalize(payload):
         "cmCount": _whole(payload["cmCount"], "cmCount", 0, 20),
         "cmCores": _whole(payload["cmCores"], "cmCores", 1, 256),
         "cmRam": _whole(payload["cmRam"], "cmRam", 1, 4096),
+        "depCount": _whole(payload["depCount"], "depCount", 0, 20),
         "depCores": _whole(payload["depCores"], "depCores", 1, 256),
         "depRam": _whole(payload["depRam"], "depRam", 1, 4096),
         "lmCount": _whole(payload["lmCount"], "lmCount", 0, 20),
@@ -193,7 +198,8 @@ def calculate(payload):
     frozen_data = p["ingest"] * fraction * p["frozenDays"] / 1000
     frozen_one = _round_step(frozen_data / p["fill"], p["frozenStep"])
     frozen_all = None if frozen_one is None else frozen_one * p["frozenCopies"]
-    deployers = (1 if p["es1"] >= 3 else 0) + (1 if p["es2"] >= 3 else 0)
+    clusters = (1 if p["es1"] >= 3 else 0) + (1 if p["es2"] >= 3 else 0)
+    deployers = p["depCount"]
     indexers = n1 + n2
     servers = indexers + p["es1"] + p["es2"] + p["ah1"] + p["ah2"] + deployers + p["cmCount"] + p["lmCount"] + p["dsCount"]
     cores = (
@@ -218,6 +224,7 @@ def calculate(payload):
         ("Drives cover both sites", hot_fits1 and hot_fits2, "Use more drives or a larger drive."),
         ("Enterprise Security at site 1", es1_ok, "Use an odd number of at least 3."),
         ("Enterprise Security at site 2", es2_ok, "Use 0, or an odd number of at least 3."),
+        ("Deployer per search head cluster", deployers >= clusters, "Add a deployer for each Enterprise Security cluster."),
     ]
     result = MultiSizing(raw=p, n1=n1, n2=n2, indexers=indexers, servers=servers, cores=cores, ram=ram, checks=checks)
     result.site1_ingest = site1
@@ -253,4 +260,12 @@ def calculate(payload):
     result.per_down2 = per_down2
     result.per_normal1 = site1 / n1 if n1 else float("nan")
     result.per_normal2 = site2 / n2 if n2 else float("nan")
+    result.surv1 = surv1
+    result.surv2 = surv2
+    result.hot_index1 = gb1 * p["hotDays"] / 1000
+    result.hot_index2 = gb2 * p["hotDays"] / 1000
+    result.frozen_data = frozen_data
+    result.full_frozen_data = p["ingest"] * (p["raw"] + p["tsidx"]) * p["frozenDays"] / 1000
+    result.full_frozen_one = _round_step(result.full_frozen_data / p["fill"], p["frozenStep"]) if p["fill"] else None
+    result.cross_gb = p["ingest"] * (p["raw"] * raw_other + p["tsidx"] * search_other)
     return result

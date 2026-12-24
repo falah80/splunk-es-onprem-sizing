@@ -321,6 +321,7 @@
           <label class="row">Cluster managers <input name="cmCount" type="number" min="0" step="1" value="2"> <span class="hint">servers</span></label>
           <label class="row">Cluster manager cores <input name="cmCores" type="number" min="0" step="1" value="16"></label>
           <label class="row">Cluster manager RAM <input name="cmRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Search head cluster deployers <input name="depCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
           <label class="row">Deployer cores <input name="depCores" type="number" min="0" step="1" value="16"></label>
           <label class="row">Deployer RAM <input name="depRam" type="number" min="0" step="1" value="32"> <span class="hint">GB</span></label>
           <label class="row">License manager and monitoring console <input name="lmCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
@@ -365,7 +366,7 @@
       <p>The copy rules are origin:2, one raw copy and one searchable copy on each site, three raw copies and two searchable copies in total. The originating site keeps two raw copies and one searchable copy. The other site keeps one of each. Across both sites that is still 1,000 × (0.15 × 3 + 0.35 × 2) = 1,150 GB per retained day, 575 GB of it at each site. A terabyte in this calculator is 1,000 GB.</p>
       <p>Disk is not doubled for a site loss. Each site stores only the copies that belong there, on its own NVMe and its own SAN. Headroom is for indexer failures inside the site. Defaults: 55.15 TB hot/warm and 158.13 TB cold per site. After two failures, five peers remain. Hot/warm needs 13.79 TB usable, and four 7.68 TB drives in RAID 10 provide 15.36 TB. Cold rounds to a 40 TB LUN. Fourteen indexers buy 560 TB of SAN and 215 TB of usable NVMe.</p>
       <p>Summaries are daily GB × 3.4 × (summary days ÷ 365) ÷ 1,000, times the total searchable copies when that switch is Yes. Defaults: 6.8 TB, split across the sites by where the searchable copies sit, 3.4 TB on each site’s NVMe.</p>
-      <p>Frozen is calculated once for the whole ingest, then rounded and multiplied by the number of copies. Defaults: 70 TB per copy, 140 TB for two copies. Place one copy in each site. It is not multiplied by the replication factor. Enterprise Security stays a cluster in site 1. Set the site 2 Enterprise Security count to 3 to add a warm standby and a second deployer, which makes 29 servers.</p>
+      <p>Frozen is calculated once for the whole ingest, then rounded and multiplied by the number of copies. Defaults: 70 TB per copy, 140 TB for two copies. Place one copy in each site. It is not multiplied by the replication factor. Enterprise Security stays a cluster in site 1, with one search head cluster deployer. Set the site 2 Enterprise Security count to 3 and the deployer count to 2 to add a warm standby. That makes 29 servers.</p>
     </details>
   </main>
   <script>
@@ -445,7 +446,9 @@
       const frozenBuyOne = roundStep(frozenProv, p.frozenStep);
       const frozenBuyAll = frozenBuyOne == null ? null : frozenBuyOne * p.frozenCopies;
       const replicated = p.ingest * (p.raw * rawOnOther + p.tsidx * searchOnOther);
-      const deployers = (p.es1 >= 3 ? 1 : 0) + (p.es2 >= 3 ? 1 : 0);
+      const clusters = (p.es1 >= 3 ? 1 : 0) + (p.es2 >= 3 ? 1 : 0);
+      const deployers = p.depCount;
+      const depOk = deployers >= clusters;
       const servers = indexers + p.es1 + p.es2 + p.ah1 + p.ah2 + deployers + p.cmCount + p.lmCount + p.dsCount;
       const cores = indexers * p.idxCores + (p.es1 + p.es2) * p.esCores + (p.ah1 + p.ah2) * p.ahCores + deployers * p.depCores + p.cmCount * p.cmCores + p.lmCount * p.lmCores + p.dsCount * p.dsCores;
       const ram = indexers * p.idxRam + (p.es1 + p.es2) * p.esRam + (p.ah1 + p.ah2) * p.ahRam + deployers * p.depRam + p.cmCount * p.cmRam + p.lmCount * p.lmRam + p.dsCount * p.dsRam;
@@ -459,7 +462,7 @@
       const san1 = lun1 == null ? null : n1 * lun1;
       const san2 = lun2 == null ? null : n2 * lun2;
       const san = san1 == null || san2 == null ? null : san1 + san2;
-      const ready = siteLossOk && hotFits1 && hotFits2 && rawFit && searchFit && copiesFit && peersOk && raidOk && es1Ok && es2Ok;
+      const ready = siteLossOk && hotFits1 && hotFits2 && rawFit && searchFit && copiesFit && peersOk && raidOk && es1Ok && es2Ok && depOk;
       return {
         site1Ingest, site2Ingest, n1, n2, indexers, perNormal1, perNormal2, perDown1, perDown2, perHarsh1, perHarsh2, siteLossOk,
         rawOnOrigin, rawOnOther, searchOnOrigin, searchOnOther, gb1, gb2, gbBoth: gb1 + gb2,
@@ -468,7 +471,7 @@
         surv1, surv2, hotReq1, hotReq2, raidUsable, hotFits1, hotFits2, minDrives, coldReq1, coldReq2, lun1, lun2,
         nvmeDrives: indexers * p.nvmeCount, nvmeRaw: indexers * p.nvmeCount * p.nvmeTb, nvmeUsable: indexers * raidUsable,
         san1, san2, san, iopsMin: indexers * p.iopsMin, iopsTarget: indexers * p.iopsTarget,
-        deployers, servers, cores, ram, rawFit, searchFit, copiesFit, peersOk, raidOk, es1Ok, es2Ok, ready,
+        deployers, servers, cores, ram, rawFit, searchFit, copiesFit, peersOk, raidOk, es1Ok, es2Ok, depOk, ready,
         rate: p.rate, nvmeTb: p.nvmeTb, nvmeCount: p.nvmeCount,
         es1: p.es1, es2: p.es2, esCores: p.esCores, esRam: p.esRam,
         ah1: p.ah1, ah2: p.ah2, ahCores: p.ahCores, ahRam: p.ahRam,
@@ -495,7 +498,7 @@
         es1: num(form, "es1"), es2: num(form, "es2"), esCores: num(form, "esCores"), esRam: num(form, "esRam"),
         ah1: num(form, "ah1"), ah2: num(form, "ah2"), ahCores: num(form, "ahCores"), ahRam: num(form, "ahRam"),
         cmCount: num(form, "cmCount"), cmCores: num(form, "cmCores"), cmRam: num(form, "cmRam"),
-        depCores: num(form, "depCores"), depRam: num(form, "depRam"),
+        depCount: num(form, "depCount"), depCores: num(form, "depCores"), depRam: num(form, "depRam"),
         lmCount: num(form, "lmCount"), lmCores: num(form, "lmCores"), lmRam: num(form, "lmRam"),
         dsCount: num(form, "dsCount"), dsCores: num(form, "dsCores"), dsRam: num(form, "dsRam")
       };
@@ -584,7 +587,7 @@
           row("Target IOPS, both arrays", r.iopsTarget, "int", "IOPS")
         ]],
         ["Servers", [
-          row("Search head cluster deployers", r.deployers, "int", "one per ES cluster"),
+          row("Search head cluster deployers", r.deployers, "int", "servers"),
           row("Servers to buy", r.servers, "int"),
           row("Physical cores", r.cores, "int", "cores"),
           row("RAM", r.ram, "int", "GB")
@@ -596,7 +599,8 @@
           checkRow("Enough surviving peers to hold the origin copies", r.peersOk, "No — a site cannot place that many copies after the failures"),
           checkRow("NVMe count is valid for RAID 10", r.raidOk, "No — use an even number of drives, at least 2"),
           checkRow("Enterprise Security at site 1", r.es1Ok, "Use an odd number of at least 3"),
-          checkRow("Enterprise Security at site 2", r.es2Ok, "Use 0, or an odd number of at least 3")
+          checkRow("Enterprise Security at site 2", r.es2Ok, "Use 0, or an odd number of at least 3"),
+          checkRow("Deployer per search head cluster", r.depOk, "Add a deployer for each Enterprise Security cluster")
         ]]
       ];
       const maxBar = Math.max(r.rate || 0, r.perNormal1 || 0, r.perDown1 || 0, r.perHarsh1 || 0, 1);
@@ -673,7 +677,8 @@
       idxCores: "Splunk reference indexer builds. Minimum is 12 physical cores (24 vCPU). Mid-range is 24 physical cores (48 vCPU). High-performance is 48 physical cores (96 vCPU).",
       idxRam: "Enterprise Security requires at least 32 GB on each indexer. Mid-range is 64 GB.",
       es1: "The active cluster. It stays in one site and is not stretched.",
-      es2: "Leave at 0 for the 25-server design. Set to 3 for a warm standby, which also adds a deployer.",
+      es2: "Leave at 0 for the 25-server design. Set to 3 for a warm standby, and set Search head cluster deployers to 2.",
+      depCount: "One deployer per Enterprise Security cluster. The recommendation uses 1. Set this to 2 when site 2 also has an Enterprise Security cluster.",
       esCores: "Published Enterprise Security search head specification: 16 physical cores, which is 32 vCPU.",
       esRam: "Above the 32 GB minimum, for detections and asset lookups.",
       ah1: "Does not run Enterprise Security.",
@@ -682,7 +687,7 @@
       ahRam: "64 GB is the recommendation for this ingest.",
       cmCount: "One active, one standby, one in each site.",
       cmRam: "Headroom for a year of buckets.",
-      depCores: "Deployer count is calculated: one per Enterprise Security cluster of 3 or more.",
+      depCores: "16 physical cores on each deployer.",
       depRam: "32 GB on each deployer.",
       lmCount: "One combined host, at site 1.",
       dsCount: "One in each site, so a site loss does not take away the only deployment server."
@@ -1356,6 +1361,7 @@
         cmCount: formValues.cmCount,
         cmCores: formValues.cmCores,
         cmRam: formValues.cmRam,
+        depCount: formValues.depCount,
         depCores: formValues.depCores,
         depRam: formValues.depRam,
         lmCount: formValues.lmCount,
