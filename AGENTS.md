@@ -8,7 +8,7 @@ Run this when someone asks for the CMP sizing document, the Word template, or th
 
 ## What to do
 
-1. Take the JSON file from **Download document inputs** on the calculator page. Its name is `splunk-es-cmp-inputs-single-site-YYYY-MM-DD-HHMM.json` or `splunk-es-cmp-inputs-multi-site-YYYY-MM-DD-HHMM.json`. The file is the only source of numbers. Do not retype the design from memory.
+1. Take the JSON file from **Download document inputs** on the calculator page. Its name is `Splunk-Enterprise-and-ES-Editions-CMP-single-site-YYYY-MM-DD-HHMM.json` or `Splunk-Enterprise-and-ES-Editions-CMP-multi-site-YYYY-MM-DD-HHMM.json`. The file is the only source of numbers. Do not retype the design from memory.
 2. Optional cover fields, added to that JSON before generation, are `customer` (plain name, 80 characters or fewer) and `prepared` (`YYYY-MM-DD`). Leave them out when they were not supplied.
 3. From the repository root, run:
 

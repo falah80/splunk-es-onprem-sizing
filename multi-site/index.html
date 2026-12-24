@@ -336,7 +336,7 @@
             <button type="button" class="primary" id="xlsx">Download Excel</button>
             <button type="button" class="primary" id="pack">Download document inputs</button>
           </div>
-          <p class="export-note">PDF and Excel save the numbers currently on this page. The Excel file is a snapshot, so editing it does not recalculate. Document inputs is the JSON file the CMP Word and PowerPoint template reads. This page marks those documents as multi-site.</p>
+          <p class="export-note">PDF, Excel, and document inputs each save the numbers currently on this page. Every file name ends with the page, the date, and the time. The Excel file is a snapshot, so editing it does not recalculate. Document inputs is the JSON file the CMP Word and PowerPoint template reads. This page marks those documents as multi-site.</p>
         </form>
       </section>
 
@@ -742,7 +742,7 @@
     function pdfNum(value) {
       return (Math.round(value * 100) / 100).toString();
     }
-    function buildReportPdf(model) {
+    function buildReportPdf(model, stamp) {
       const pageW = 842;
       const pageH = 595;
       const margin = 22;
@@ -1001,7 +1001,12 @@
         }
         pages.push(cmd.join("\n"));
       }
-      const stamped = pages.map((stream, i) => stream + "\n" + muted + " rg\nBT /F1 8 Tf " + margin + " 12 Td (" + pdfEscape("Page " + (i + 1) + " of " + pages.length) + ") Tj ET");
+      const stamped = pages.map((stream, i) => {
+        const pageLabel = "Page " + (i + 1) + " of " + pages.length;
+        const mark = longStamp(stamp);
+        const markX = pageW - margin - textWidth(mark, 8, false);
+        return stream + "\n" + muted + " rg\nBT /F1 8 Tf " + margin + " 12 Td (" + pdfEscape(pageLabel) + ") Tj ET\nBT /F1 8 Tf " + pdfNum(markX) + " 12 Td (" + pdfEscape(mark) + ") Tj ET";
+      });
       const objects = [];
       const offsets = [0];
       let body = "%PDF-1.4\n";
@@ -1230,16 +1235,17 @@
         inputs, inputGroups, sections, bom, total, math
       };
     }
-    function excelSheets(model) {
+    function excelSheets(model, stamp) {
+      const mark = longStamp(stamp);
       const inputRows = [[head("Field"), head("Value"), head("Unit"), head("Note")]];
-      inputRows.unshift([str("Snapshot from the browser calculator. Editing these cells does not recalculate the other sheets.")]);
+      inputRows.unshift([str("Snapshot from the browser calculator. " + mark + ". Editing these cells does not recalculate the other sheets.")]);
       inputRows.splice(1, 0, [str("")]);
       for (const input of model.inputs) {
         const numeric = /^-?\d+(\.\d+)?$/.test(input.value) ? Number(input.value) : input.value;
         inputRows.push([str(input.label), yellow(numeric), str(input.unit), str(input.note)]);
       }
       const resultRows = [
-        [str("Calculated snapshot. These values do not change if the Inputs sheet is edited.")],
+        [str("Calculated snapshot. " + mark + ". These values do not change if the Inputs sheet is edited.")],
         [str("")],
         [head("Section"), head("Result"), head("Value"), head("Unit")],
         [str("Status"), str(model.status), str(""), str("")]
@@ -1247,7 +1253,7 @@
       for (const section of model.sections) {
         for (const row of section.rows) resultRows.push([str(section.title), str(row.label), str(row.shown), str(row.unit)]);
       }
-      const bomRows = [[head("Role"), head("Qty"), head("Cores each"), head("RAM GB each"), head("Cores"), head("RAM GB"), head("Disk")]];
+      const bomRows = [[str(mark)], [head("Role"), head("Qty"), head("Cores each"), head("RAM GB each"), head("Cores"), head("RAM GB"), head("Disk")]];
       for (const row of model.bom.concat([model.total])) bomRows.push(row.map((value) => str(value)));
       return [
         { name: "Inputs", widths: [48, 16, 28, 78], rows: inputRows },
@@ -1255,10 +1261,19 @@
         { name: "Bill of materials", widths: [42, 12, 14, 16, 12, 12, 78], rows: bomRows }
       ];
     }
+    const pageName = "multi-site";
     function jsonStamp() {
       const now = new Date();
       const p = (n) => String(n).padStart(2, "0");
       return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate()) + "-" + p(now.getHours()) + p(now.getMinutes());
+    }
+    function longStamp(stamp) {
+      const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      const [year, month, day, clock] = stamp.split("-");
+      return pageName + " | " + Number(day) + " " + months[Number(month) - 1] + " " + year + ", " + clock.slice(0, 2) + ":" + clock.slice(2);
+    }
+    function downloadName(ext, stamp) {
+      return "Splunk-Enterprise-and-ES-Editions-CMP-" + pageName + "-" + stamp + "." + ext;
     }
     function saveBlob(blob, name) {
       const link = document.createElement("a");
@@ -1304,12 +1319,14 @@
       refresh();
     });
     document.getElementById("pdf").addEventListener("click", () => {
-      const pdf = buildReportPdf(pageModel());
-      saveBlob(new Blob([pdf], { type: "application/pdf" }), "Splunk-ES-Sizing-multi-site-" + jsonStamp() + ".pdf");
+      const stamp = jsonStamp();
+      const pdf = buildReportPdf(pageModel(), stamp);
+      saveBlob(new Blob([pdf], { type: "application/pdf" }), downloadName("pdf", stamp));
     });
     document.getElementById("xlsx").addEventListener("click", () => {
-      const bytes = buildWorkbook(excelSheets(pageModel()));
-      saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-multi-site-" + jsonStamp() + ".xlsx");
+      const stamp = jsonStamp();
+      const bytes = buildWorkbook(excelSheets(pageModel(), stamp));
+      saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), downloadName("xlsx", stamp));
     });
     function documentInputs() {
       const formValues = readForm(form);
@@ -1376,7 +1393,7 @@
       const stamp = jsonStamp();
       const payload = documentInputs();
       payload.downloadedAt = stamp;
-      saveBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), "splunk-es-cmp-inputs-multi-site-" + stamp + ".json");
+      saveBlob(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }), downloadName("json", stamp));
     });
     structureRows();
     attachNotes();
