@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Splunk sizing calculator</title>
+  <style>
+    :root {
+      --navy: #0f2c4c;
+      --teal: #0e6e6e;
+      --ink: #1f2937;
+      --muted: #5c6b7a;
+      --line: #d5dde6;
+      --yellow: #fff4cc;
+      --out: #e7f4f3;
+      --green: #e5f6ee;
+      --amber: #fff4e0;
+      --bg: #f4f7fa;
+      --card: #fff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Calibri, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.35;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 1.25rem 1.25rem 1rem;
+    }
+    header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; font-weight: 600; }
+    header p { margin: 0; color: #d6e2ec; font-size: 0.95rem; }
+    main { max-width: 1180px; margin: 0 auto; padding: 1rem; }
+    .status {
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+    }
+    .status.ok { background: var(--green); color: var(--navy); }
+    .status.warn { background: var(--amber); color: var(--navy); }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+      gap: 1rem;
+    }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    section h2 {
+      margin: 0;
+      background: var(--navy);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 0.55rem 0.9rem;
+    }
+    .block { padding: 0.35rem 0.9rem 0.8rem; }
+    .block h3 {
+      margin: 0.85rem 0 0.35rem;
+      font-size: 0.78rem;
+      letter-spacing: 0.04em;
+      color: var(--teal);
+    }
+    label.row, .result {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.35rem 0.75rem;
+      align-items: center;
+      padding: 0.28rem 0;
+      border-bottom: 1px solid #eef2f6;
+      font-size: 0.92rem;
+    }
+    label.row { justify-content: flex-start; }
+    label.row input, label.row select { margin-left: auto; }
+    label.row span.hint, .result .unit { color: var(--muted); font-size: 0.78rem; }
+    input, select {
+      width: 7.5rem;
+      border: 1px solid #c5d0dc;
+      background: var(--yellow);
+      color: #1d4e89;
+      font: inherit;
+      font-weight: 700;
+      text-align: center;
+      border-radius: 4px;
+      padding: 0.28rem 0.35rem;
+    }
+    select { width: 7.5rem; }
+    output {
+      display: inline-block;
+      min-width: 6.5rem;
+      text-align: center;
+      background: var(--out);
+      color: var(--navy);
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 0.22rem 0.4rem;
+    }
+    output.yes { background: var(--green); }
+    output.no { background: var(--amber); }
+    .bars { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+    .bar-row { display: grid; grid-template-columns: 9.5rem 1fr auto; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+    .track { background: #e8eef4; border-radius: 99px; height: 0.7rem; overflow: hidden; }
+    .fill { background: var(--teal); height: 100%; border-radius: 99px; }
+    .fill.rate { background: var(--navy); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: 0.45rem 0.55rem; text-align: left; vertical-align: top; }
+    th { background: var(--teal); color: #fff; font-weight: 600; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tfoot td { font-weight: 700; background: #e8eef4; }
+    .wide { grid-column: 1 / -1; }
+    button {
+      margin-top: 0.8rem;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0.4rem 0.7rem;
+      font: inherit;
+      cursor: pointer;
+    }
+    details { margin-top: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem 1rem; }
+    details p { margin: 0.4rem 0; color: var(--ink); }
+    a { color: var(--teal); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Splunk sizing calculator</h1>
+    <p>Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Defaults match the 1,000 GB/day recommendation.</p>
+  </header>
+  <main>
+    <div id="status" class="status ok" role="status"></div>
+    <div class="layout">
+      <section>
+        <h2>1. Inputs</h2>
+        <form id="calc" class="block">
+          <h3>Workload</h3>
+          <label class="row">Daily ingest <input name="ingest" type="number" min="0.01" step="1" value="1000"> <span class="hint">GB/day</span></label>
+          <label class="row">Design rate per indexer <input name="rate" type="number" min="0.01" step="1" value="150"> <span class="hint">GB/day</span></label>
+          <label class="row">Spare indexers, added on top <input name="spares" type="number" min="0" step="1" value="2"> <span class="hint">servers</span></label>
+          <label class="row">Indexer failures the disk must absorb <input name="failures" type="number" min="0" step="1" value="2"> <span class="hint">peers</span></label>
+          <label class="row">Size each disk from the base count, before spares
+            <select name="sizeFromBase"><option value="yes" selected>Yes</option><option value="no">No</option></select>
+          </label>
+
+          <h3>Retention</h3>
+          <label class="row">Hot/warm <input name="hotDays" type="number" min="0" step="1" value="90"> <span class="hint">days</span></label>
+          <label class="row">Cold <input name="coldDays" type="number" min="0" step="1" value="275"> <span class="hint">days</span></label>
+          <label class="row">Frozen archive, after cold <input name="frozenDays" type="number" min="0" step="1" value="365"> <span class="hint">days</span></label>
+          <label class="row">Frozen copies <input name="frozenCopies" type="number" min="0" step="1" value="2"> <span class="hint">copies</span></label>
+
+          <h3>Cluster</h3>
+          <label class="row">Replication factor <input name="rf" type="number" min="1" max="10" step="1" value="3"> <span class="hint">copies of raw data</span></label>
+          <label class="row">Search factor <input name="sf" type="number" min="1" max="10" step="1" value="2"> <span class="hint">searchable copies</span></label>
+
+          <h3>Storage ratios</h3>
+          <label class="row">Raw journal <input name="rawPct" type="number" min="1" max="100" step="0.1" value="15"> <span class="hint">% of original</span></label>
+          <label class="row">Tsidx <input name="tsidxPct" type="number" min="1" max="100" step="0.1" value="35"> <span class="hint">% of original</span></label>
+          <label class="row">Data-model factor <input name="dmaFactor" type="number" min="0" step="0.1" value="3.4"> <span class="hint">GB per year, per daily GB</span></label>
+          <label class="row">Summary range <input name="dmaDays" type="number" min="0" step="1" value="365"> <span class="hint">days</span></label>
+          <label class="row">Multiply summaries by the search factor
+            <select name="dmaTimesSf"><option value="yes" selected>Yes</option><option value="no">No</option></select>
+          </label>
+          <label class="row">Frozen archive includes tsidx
+            <select name="frozenTsidx"><option value="no" selected>No</option><option value="yes">Yes</option></select>
+          </label>
+          <label class="row">Fill limit <input name="fillPct" type="number" min="50" max="95" step="1" value="80"> <span class="hint">% full</span></label>
+
+          <h3>Drives</h3>
+          <label class="row">NVMe drive size <input name="nvmeTb" type="number" min="0.01" step="0.01" value="15.36"> <span class="hint">TB each</span></label>
+          <label class="row">NVMe drives per indexer <input name="nvmeCount" type="number" min="2" step="1" value="4"> <span class="hint">even number, RAID 10</span></label>
+          <label class="row">Round each cold LUN up to <input name="coldStep" type="number" min="1" step="1" value="1"> <span class="hint">TB</span></label>
+          <label class="row">Round each frozen copy up to <input name="frozenStep" type="number" min="1" step="1" value="10"> <span class="hint">TB</span></label>
+
+          <h3>Cold performance</h3>
+          <label class="row">Minimum IOPS per cold LUN <input name="iopsMin" type="number" min="0" step="1" value="800"> <span class="hint">sustained</span></label>
+          <label class="row">Target IOPS per cold LUN <input name="iopsTarget" type="number" min="0" step="1" value="4000"> <span class="hint">if cold is searched often</span></label>
+
+          <h3>Server building blocks</h3>
+          <label class="row">Indexer physical cores <input name="idxCores" type="number" min="0" step="1" value="24"> <span class="hint">cores</span></label>
+          <label class="row">Indexer RAM <input name="idxRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Enterprise Security search heads <input name="esCount" type="number" min="0" step="1" value="3"> <span class="hint">servers</span></label>
+          <label class="row">Enterprise Security search head cores <input name="esCores" type="number" min="0" step="1" value="16"> <span class="hint">physical cores (32 vCPU)</span></label>
+          <label class="row">Enterprise Security search head RAM <input name="esRam" type="number" min="0" step="1" value="128"> <span class="hint">GB</span></label>
+          <label class="row">Ad-hoc search heads <input name="ahCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">Ad-hoc search head cores <input name="ahCores" type="number" min="0" step="1" value="16"> <span class="hint">cores</span></label>
+          <label class="row">Ad-hoc search head RAM <input name="ahRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Cluster managers <input name="cmCount" type="number" min="0" step="1" value="2"> <span class="hint">servers</span></label>
+          <label class="row">Cluster manager cores <input name="cmCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">Cluster manager RAM <input name="cmRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Search head cluster deployers <input name="depCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">Deployer cores <input name="depCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">Deployer RAM <input name="depRam" type="number" min="0" step="1" value="32"> <span class="hint">GB</span></label>
+          <label class="row">License manager and monitoring console <input name="lmCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">License manager cores <input name="lmCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">License manager RAM <input name="lmRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Deployment servers <input name="dsCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">Deployment server cores <input name="dsCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">Deployment server RAM <input name="dsRam" type="number" min="0" step="1" value="32"> <span class="hint">GB</span></label>
+          <button type="button" id="reset">Reset to the recommendation</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>2. Results</h2>
+        <div class="block" id="results"></div>
+      </section>
+
+      <section class="wide">
+        <h2>3. Server bill of materials</h2>
+        <div class="block">
+          <table>
+            <thead>
+              <tr><th>Role</th><th>Qty</th><th>Cores each</th><th>RAM GB each</th><th>Cores</th><th>RAM GB</th><th>Disk</th></tr>
+            </thead>
+            <tbody id="bom"></tbody>
+            <tfoot id="bom-total"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <details>
+      <summary>How the math works</summary>
+      <p>Base indexers = daily ingest ÷ design rate, rounded up. Indexers to buy = that base plus the spare count. With the defaults, 1,000 ÷ 150 rounds up to 7, plus 2 spares = 9.</p>
+      <p>Online GB per retained day = daily GB × (raw fraction × replication factor + tsidx fraction × search factor). Defaults: 1,000 × (0.15 × 3 + 0.35 × 2) = 1,150 GB. A terabyte in this calculator is 1,000 GB.</p>
+      <p>Data-model summaries = daily GB × 3.4 × (summary days ÷ 365) ÷ 1,000, times the search factor when that switch is Yes. Defaults: 6.8 TB on the NVMe.</p>
+      <p>Each indexer disk is sized so the survivors of the sizing count can hold every copy and still land near the fill limit. “Size from the base count” uses the 7 indexers before the spares, so 2 failures leave 5 survivors. Hot/warm required is 27.6 TB. Four 15.36 TB drives in RAID 10 provide 30.72 TB. Cold rounds to an 80 TB LUN. Nine of those LUNs are 720 TB.</p>
+      <p>Frozen, with tsidx off, is the raw journal only: 70 TB per copy after rounding, 140 TB for two copies. It is not multiplied by the replication factor.</p>
+    </details>
+  </main>
+  <script>
+    function excelRoundUp(n) {
+      if (!Number.isFinite(n)) return NaN;
+      const adjusted = Math.abs(n) < 1e-10 ? 0 : n;
+      return adjusted < 0 ? Math.floor(adjusted) : Math.ceil(adjusted - 1e-9);
+    }
+    function num(form, name) {
+      const value = Number(form.elements[name].value);
+      return Number.isFinite(value) ? value : NaN;
+    }
+    function yes(form, name) {
+      return form.elements[name].value === "yes";
+    }
+    function calculate(p) {
+      const base = excelRoundUp(p.ingest / p.rate);
+      const indexers = base + p.spares;
+      const perUp = indexers > 0 ? p.ingest / indexers : null;
+      const perOne = indexers > 1 ? p.ingest / (indexers - 1) : null;
+      const perFail = indexers > p.failures ? p.ingest / (indexers - p.failures) : null;
+      const gbPerDay = p.ingest * (p.raw * p.rf + p.tsidx * p.sf);
+      const hotIndex = gbPerDay * p.hotDays / 1000;
+      const dma = p.ingest * p.dmaFactor * (p.dmaDays / 365) / 1000 * (p.dmaTimesSf ? p.sf : 1);
+      const hotTotal = hotIndex + dma;
+      const cold = gbPerDay * p.coldDays / 1000;
+      const frozenFrac = p.frozenTsidx ? p.raw + p.tsidx : p.raw;
+      const frozenData = p.ingest * frozenFrac * p.frozenDays / 1000;
+      const frozenProv = p.fill > 0 ? frozenData / p.fill : null;
+      const frozenBuyOne = frozenProv == null || p.frozenStep <= 0 ? null : excelRoundUp(frozenProv / p.frozenStep) * p.frozenStep;
+      const frozenBuyAll = frozenBuyOne == null ? null : frozenBuyOne * p.frozenCopies;
+      const sizingPeers = p.sizeFromBase ? base : indexers;
+      const survivors = sizingPeers - p.failures;
+      const hotSurvivor = survivors >= 1 ? hotTotal / survivors : null;
+      const hotRequired = hotSurvivor == null || p.fill <= 0 ? null : hotSurvivor / p.fill;
+      const raidUsable = p.nvmeCount * p.nvmeTb / 2;
+      const hotFits = hotRequired == null ? null : raidUsable >= hotRequired - 1e-6;
+      let minDrives = null;
+      if (p.nvmeTb > 0 && hotRequired != null) {
+        let n = excelRoundUp((hotRequired * 2) / p.nvmeTb);
+        if (n % 2 === 1) n += 1;
+        minDrives = n;
+      }
+      const coldRequired = survivors >= 1 && p.fill > 0 ? (cold / survivors) / p.fill : null;
+      const coldLun = coldRequired == null || p.coldStep <= 0 ? null : excelRoundUp(coldRequired / p.coldStep) * p.coldStep;
+      const nvmeDrives = indexers * p.nvmeCount;
+      const nvmeRaw = nvmeDrives * p.nvmeTb;
+      const nvmeUsable = indexers * raidUsable;
+      const san = coldLun == null ? null : indexers * coldLun;
+      const steadyHot = indexers > 0 ? hotTotal / indexers : null;
+      const steadyHotFill = steadyHot == null || raidUsable <= 0 ? null : steadyHot / raidUsable;
+      const steadyCold = indexers > 0 ? cold / indexers : null;
+      const steadyColdFill = steadyCold == null || !coldLun ? null : steadyCold / coldLun;
+      const failHot = indexers > p.failures ? hotTotal / (indexers - p.failures) : null;
+      const failHotFill = failHot == null || raidUsable <= 0 ? null : failHot / raidUsable;
+      const failCold = indexers > p.failures ? cold / (indexers - p.failures) : null;
+      const failColdFill = failCold == null || !coldLun ? null : failCold / coldLun;
+      const withinRate = perFail == null ? null : perFail <= p.rate + 1e-9;
+      const sfOk = p.sf <= p.rf;
+      const peersOk = survivors >= 1 && indexers > p.failures;
+      const raidOk = p.nvmeCount >= 2 && p.nvmeCount % 2 === 0;
+      const esOk = p.esCount >= 3 && p.esCount % 2 === 1;
+      const depOk = !(p.ahCount >= 3 && p.depCount < 2);
+      const servers = indexers + p.esCount + p.ahCount + p.cmCount + p.depCount + p.lmCount + p.dsCount;
+      const cores = indexers * p.idxCores + p.esCount * p.esCores + p.ahCount * p.ahCores + p.cmCount * p.cmCores + p.depCount * p.depCores + p.lmCount * p.lmCores + p.dsCount * p.dsCores;
+      const ram = indexers * p.idxRam + p.esCount * p.esRam + p.ahCount * p.ahRam + p.cmCount * p.cmRam + p.depCount * p.depRam + p.lmCount * p.lmRam + p.dsCount * p.dsRam;
+      const ready = withinRate && hotFits && sfOk && peersOk && raidOk && esOk && depOk;
+      return {
+        base, indexers, perUp, perOne, perFail, withinRate, gbPerDay, hotIndex, dma, hotTotal, cold,
+        online: hotTotal + cold, frozenFrac, frozenData, frozenProv, frozenBuyOne, frozenBuyAll,
+        sizingPeers, survivors, hotSurvivor, hotRequired, raidUsable, hotFits, minDrives, coldRequired, coldLun,
+        nvmeDrives, nvmeRaw, nvmeUsable, san, iopsMin: indexers * p.iopsMin, iopsTarget: indexers * p.iopsTarget,
+        steadyHot, steadyHotFill, steadyCold, steadyColdFill, failHot, failHotFill, failCold, failColdFill,
+        sfOk, peersOk, raidOk, esOk, depOk, servers, cores, ram, ready, rate: p.rate, nvmeTb: p.nvmeTb, nvmeCount: p.nvmeCount,
+        esCount: p.esCount, esCores: p.esCores, esRam: p.esRam,
+        ahCount: p.ahCount, ahCores: p.ahCores, ahRam: p.ahRam,
+        cmCount: p.cmCount, cmCores: p.cmCores, cmRam: p.cmRam,
+        depCount: p.depCount, depCores: p.depCores, depRam: p.depRam,
+        lmCount: p.lmCount, lmCores: p.lmCores, lmRam: p.lmRam,
+        dsCount: p.dsCount, dsCores: p.dsCores, dsRam: p.dsRam,
+        idxCores: p.idxCores, idxRam: p.idxRam
+      };
+    }
+    function readForm(form) {
+      return {
+        ingest: num(form, "ingest"), rate: num(form, "rate"), spares: num(form, "spares"), failures: num(form, "failures"),
+        sizeFromBase: yes(form, "sizeFromBase"), hotDays: num(form, "hotDays"), coldDays: num(form, "coldDays"),
+        frozenDays: num(form, "frozenDays"), frozenCopies: num(form, "frozenCopies"), rf: num(form, "rf"), sf: num(form, "sf"),
+        raw: num(form, "rawPct") / 100, tsidx: num(form, "tsidxPct") / 100, dmaFactor: num(form, "dmaFactor"),
+        dmaDays: num(form, "dmaDays"), dmaTimesSf: yes(form, "dmaTimesSf"), frozenTsidx: yes(form, "frozenTsidx"),
+        fill: num(form, "fillPct") / 100, nvmeTb: num(form, "nvmeTb"), nvmeCount: num(form, "nvmeCount"),
+        coldStep: num(form, "coldStep"), frozenStep: num(form, "frozenStep"), iopsMin: num(form, "iopsMin"),
+        iopsTarget: num(form, "iopsTarget"), idxCores: num(form, "idxCores"), idxRam: num(form, "idxRam"),
+        esCount: num(form, "esCount"), esCores: num(form, "esCores"), esRam: num(form, "esRam"),
+        ahCount: num(form, "ahCount"), ahCores: num(form, "ahCores"), ahRam: num(form, "ahRam"),
+        cmCount: num(form, "cmCount"), cmCores: num(form, "cmCores"), cmRam: num(form, "cmRam"),
+        depCount: num(form, "depCount"), depCores: num(form, "depCores"), depRam: num(form, "depRam"),
+        lmCount: num(form, "lmCount"), lmCores: num(form, "lmCores"), lmRam: num(form, "lmRam"),
+        dsCount: num(form, "dsCount"), dsCores: num(form, "dsCores"), dsRam: num(form, "dsRam")
+      };
+    }
+    const fmt0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+    const fmt1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const fmt2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function text(value, kind) {
+      if (value == null || !Number.isFinite(value)) return "—";
+      if (kind === "int") return fmt0.format(value);
+      if (kind === "1") return fmt1.format(value);
+      if (kind === "pct") return fmt1.format(value * 100) + "%";
+      return fmt2.format(value);
+    }
+    function row(label, value, kind, unit, flag) {
+      const cls = flag === true ? "yes" : flag === false ? "no" : "";
+      const shown = flag == null ? text(value, kind) : (flag ? "Yes" : "No");
+      return `<div class="result"><span>${label}</span><span><output class="${cls}">${shown}</output> <span class="unit">${unit || ""}</span></span></div>`;
+    }
+    function checkRow(label, ok, badText) {
+      const good = ok === true;
+      return `<div class="result"><span>${label}</span><output class="${good ? "yes" : "no"}">${good ? "Yes" : badText}</output></div>`;
+    }
+    function render(r) {
+      const host = document.getElementById("results");
+      const groups = [
+        ["Indexers", [
+          row("Base indexers, before spares", r.base, "int"),
+          row("Indexers to buy", r.indexers, "int"),
+          row("Ingest per peer, all up", r.perUp, "1", "GB/day"),
+          row("Ingest per peer, one indexer down", r.perOne, "1", "GB/day"),
+          row("Ingest per peer, with the failure count down", r.perFail, "1", "GB/day"),
+          row("Failure case still inside the design rate", null, null, "", r.withinRate)
+        ]],
+        ["Data volume", [
+          row("Online GB added per retained day", r.gbPerDay, "1", "GB"),
+          row("Hot/warm index data", r.hotIndex, "2", "TB"),
+          row("Data-model summaries", r.dma, "2", "TB"),
+          row("Hot/warm total, including summaries", r.hotTotal, "2", "TB"),
+          row("Cold data", r.cold, "2", "TB"),
+          row("Searchable online data", r.online, "2", "TB"),
+          row("Frozen fraction of original, one copy", r.frozenFrac, "pct"),
+          row("Frozen data, one copy", r.frozenData, "2", "TB"),
+          row("Frozen to provision, one copy, before rounding", r.frozenProv, "2", "TB"),
+          row("Frozen to buy, one copy", r.frozenBuyOne, "int", "TB"),
+          row("Frozen to buy, all copies", r.frozenBuyAll, "int", "TB")
+        ]],
+        ["Disk per indexer", [
+          row("Peer count used to size each disk", r.sizingPeers, "int"),
+          row("Survivors that must hold the data", r.survivors, "int"),
+          row("Hot/warm data on one survivor", r.hotSurvivor, "2", "TB"),
+          row("Hot/warm usable space required", r.hotRequired, "2", "TB"),
+          row("RAID 10 usable space from the drives entered", r.raidUsable, "2", "TB"),
+          row("Hot/warm drives cover the failure case", null, null, "", r.hotFits),
+          row("Minimum even NVMe count that would cover it", r.minDrives, "int", "drives"),
+          row("Cold usable space required on one survivor", r.coldRequired, "2", "TB"),
+          row("Cold LUN to buy, per indexer", r.coldLun, "int", "TB")
+        ]],
+        ["Cluster buy", [
+          row("NVMe drives", r.nvmeDrives, "int"),
+          row("NVMe raw", r.nvmeRaw, "2", "TB"),
+          row("NVMe usable, RAID 10", r.nvmeUsable, "2", "TB"),
+          row("Cold SAN usable", r.san, "int", "TB"),
+          row("Cold array, minimum IOPS", r.iopsMin, "int", "IOPS"),
+          row("Cold array, target IOPS", r.iopsTarget, "int", "IOPS")
+        ]],
+        ["How full the disks get", [
+          row("Hot/warm data per indexer, steady", r.steadyHot, "2", "TB"),
+          row("Hot/warm fill, steady", r.steadyHotFill, "pct"),
+          row("Cold data per indexer, steady", r.steadyCold, "2", "TB"),
+          row("Cold fill, steady", r.steadyColdFill, "pct"),
+          row("Hot/warm data per survivor, failures down", r.failHot, "2", "TB"),
+          row("Hot/warm fill, failures down", r.failHotFill, "pct"),
+          row("Cold data per survivor, failures down", r.failCold, "2", "TB"),
+          row("Cold fill, failures down", r.failColdFill, "pct")
+        ]],
+        ["Servers", [
+          row("Servers to buy", r.servers, "int"),
+          row("Physical cores", r.cores, "int", "cores"),
+          row("RAM", r.ram, "int", "GB")
+        ]],
+        ["Checks", [
+          checkRow("Search factor is within the replication factor", r.sfOk, "No — search factor cannot exceed replication factor"),
+          checkRow("Enough indexers to absorb the failure count", r.peersOk, "No — add indexers or lower the failure count"),
+          checkRow("NVMe count is valid for RAID 10", r.raidOk, "No — use an even number of drives, at least 2"),
+          checkRow("Enterprise Security search head count", r.esOk, "Use an odd number of at least 3"),
+          checkRow("Deployer per search head cluster", r.depOk, "Add a deployer for the ad-hoc cluster")
+        ]]
+      ];
+      const maxBar = Math.max(r.rate || 0, r.perUp || 0, r.perOne || 0, r.perFail || 0, 1);
+      const bar = (label, value, cls) => {
+        const width = value == null ? 0 : Math.min(100, (value / maxBar) * 100);
+        return `<div class="bar-row"><span>${label}</span><div class="track"><div class="fill ${cls || ""}" style="width:${width}%"></div></div><span>${text(value, "1")}</span></div>`;
+      };
+      host.innerHTML = groups.map(([title, rows]) => `<h3>${title}</h3>${rows.join("")}`).join("")
+        + `<h3>Ingest per indexer</h3><div class="bars">`
+        + bar("Design rate", r.rate, "rate")
+        + bar("All indexers up", r.perUp)
+        + bar("One indexer down", r.perOne)
+        + bar("Failure count down", r.perFail)
+        + `</div>`;
+      const status = document.getElementById("status");
+      status.className = "status " + (r.ready ? "ok" : "warn");
+      status.textContent = r.ready
+        ? "Ready — inputs satisfy the design rules"
+        : "Review the checks before using these numbers";
+      const lun = r.coldLun == null ? "—" : fmt0.format(r.coldLun) + " TB";
+      const disk = `${fmt0.format(r.nvmeCount)} × ${fmt2.format(r.nvmeTb)} TB NVMe, RAID 10 (${fmt1.format(r.raidUsable)} TB). Cold LUN ${lun}.`;
+      const roles = [
+        ["Indexer", r.indexers, r.idxCores, r.idxRam, disk],
+        ["Enterprise Security search head", r.esCount, r.esCores, r.esRam, "200 GB SSD for the OS, plus 1 TB NVMe. Enterprise Security runs only here."],
+        ["Ad-hoc search head", r.ahCount, r.ahCores, r.ahRam, "1 TB NVMe. Enterprise Security is not installed."],
+        ["Cluster manager", r.cmCount, r.cmCores, r.cmRam, "500 GB SSD. Run one active and keep one standby."],
+        ["Search head cluster deployer", r.depCount, r.depCores, r.depRam, "500 GB SSD. One deployer for each search head cluster."],
+        ["License manager and monitoring console", r.lmCount, r.lmCores, r.lmRam, "1 TB SSD. One combined host."],
+        ["Deployment server", r.dsCount, r.dsCores, r.dsRam, "500 GB SSD."]
+      ];
+      document.getElementById("bom").innerHTML = roles.map(([role, qty, cores, ram, note]) =>
+        `<tr><td>${role}</td><td class="num">${text(qty, "int")}</td><td class="num">${text(cores, "int")}</td><td class="num">${text(ram, "int")}</td><td class="num">${text(qty * cores, "int")}</td><td class="num">${text(qty * ram, "int")}</td><td>${note}</td></tr>`
+      ).join("");
+      const qtySum = roles.reduce((s, row) => s + row[1], 0);
+      const coreSum = roles.reduce((s, row) => s + row[1] * row[2], 0);
+      const ramSum = roles.reduce((s, row) => s + row[1] * row[3], 0);
+      document.getElementById("bom-total").innerHTML = `<tr><td>Total</td><td class="num">${text(qtySum, "int")}</td><td></td><td></td><td class="num">${text(coreSum, "int")}</td><td class="num">${text(ramSum, "int")}</td><td></td></tr>`;
+    }
+    const form = document.getElementById("calc");
+    const defaults = new FormData(form);
+    function refresh() { render(calculate(readForm(form))); }
+    form.addEventListener("input", refresh);
+    document.getElementById("reset").addEventListener("click", () => {
+      for (const [key, value] of defaults.entries()) form.elements[key].value = value;
+      refresh();
+    });
+    refresh();
+  </script>
+</body>
+</html>
