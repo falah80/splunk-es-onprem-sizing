@@ -33,6 +33,16 @@
     }
     header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; font-weight: 600; }
     header p { margin: 0; color: #d6e2ec; font-size: 0.95rem; }
+    header nav { display: flex; gap: 0.45rem; margin-top: 0.8rem; }
+    header nav a {
+      color: #d6e2ec;
+      text-decoration: none;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      padding: 0.18rem 0.7rem;
+      font-size: 0.85rem;
+    }
+    header nav a[aria-current="page"] { background: #fff; color: var(--navy); border-color: #fff; }
     main { max-width: 1180px; margin: 0 auto; padding: 1rem; }
     .status {
       border-radius: 8px;
@@ -211,7 +221,7 @@
     button.tip:hover::after { display: block; }
     @media print {
       body { background: #fff; }
-      .actions, .export-note, button.tip { display: none; }
+      .actions, .export-note, button.tip, header nav { display: none; }
       header, section h2, th, output { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
     details { margin-top: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem 1rem; }
@@ -223,6 +233,10 @@
   <header>
     <h1>Splunk Enterprise &amp; ES Premier CMP Sizing (without Splunk SOAR) - Single Site</h1>
     <p>Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Hover the i beside a yellow field for the note from the workbook. Defaults match the 1,000 GB/day recommendation.</p>
+    <nav>
+      <a href="./" aria-current="page">single-site</a>
+      <a href="multi-site/">multi-site</a>
+    </nav>
   </header>
   <main>
     <div id="status" class="status ok" role="status"></div>

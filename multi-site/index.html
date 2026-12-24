@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Splunk Enterprise &amp; ES Premier CMP Sizing (without Splunk SOAR) - multi-site</title>
+  <style>
+    :root {
+      --navy: #0f2c4c;
+      --teal: #0e6e6e;
+      --ink: #1f2937;
+      --muted: #5c6b7a;
+      --line: #d5dde6;
+      --yellow: #fff4cc;
+      --out: #e7f4f3;
+      --green: #e5f6ee;
+      --amber: #fff4e0;
+      --bg: #f4f7fa;
+      --card: #fff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Calibri, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.35;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      padding: 1.25rem 1.25rem 1rem;
+    }
+    header h1 { margin: 0 0 0.25rem; font-size: 1.5rem; font-weight: 600; }
+    header p { margin: 0; color: #d6e2ec; font-size: 0.95rem; }
+    header nav { display: flex; gap: 0.45rem; margin-top: 0.8rem; }
+    header nav a {
+      color: #d6e2ec;
+      text-decoration: none;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      padding: 0.18rem 0.7rem;
+      font-size: 0.85rem;
+    }
+    header nav a[aria-current="page"] { background: #fff; color: var(--navy); border-color: #fff; }
+    main { max-width: 1180px; margin: 0 auto; padding: 1rem; }
+    .status {
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+    }
+    .status.ok { background: var(--green); color: var(--navy); }
+    .status.warn { background: var(--amber); color: var(--navy); }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) minmax(280px, 1fr);
+      gap: 1rem;
+    }
+    @media (max-width: 860px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+    section h2 {
+      margin: 0;
+      background: var(--navy);
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      padding: 0.55rem 0.9rem;
+      border-radius: 9px 9px 0 0;
+    }
+    .block { padding: 0.35rem 0.9rem 0.8rem; }
+    .block h3 {
+      margin: 0.85rem 0 0.45rem;
+      padding: 0.28rem 0.55rem;
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: 0;
+      color: var(--teal);
+      background: #e7f4f3;
+      border: 1px solid #b7d6d4;
+      border-radius: 4px;
+    }
+    .block h3:first-child { margin-top: 0.45rem; }
+    label.row, .result, .mode-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 1.15rem 7.5rem 9.4rem;
+      column-gap: 0.4rem;
+      align-items: center;
+      padding: 0.28rem 0;
+      border-bottom: 1px solid #eef2f6;
+      font-size: 0.92rem;
+    }
+    label.row .name, .result > span:first-child, .mode-row .name { grid-column: 1; }
+    label.row input, label.row select, .result output { grid-column: 3; width: 7.5rem; margin: 0; }
+    label.row select.span-value {
+      grid-column: 3 / span 2;
+      width: 100%;
+      text-align: left;
+      font-size: 0.78rem;
+      padding-left: 0.4rem;
+    }
+    .modes {
+      grid-column: 3 / span 2;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.2rem;
+    }
+    .modes label {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .modes input[type="radio"] {
+      width: 1rem;
+      height: 1rem;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      border: 0;
+      accent-color: var(--teal);
+    }
+    input[readonly] { background: #fff8e0; }
+    label.row span.hint, .result .unit { grid-column: 4; color: var(--muted); font-size: 0.78rem; line-height: 1.2; }
+    input, select {
+      border: 1px solid #c5d0dc;
+      background: var(--yellow);
+      color: #1d4e89;
+      font: inherit;
+      font-weight: 700;
+      text-align: center;
+      border-radius: 4px;
+      padding: 0.28rem 0.35rem;
+      min-height: 1.7rem;
+    }
+    output {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      min-height: 1.7rem;
+      text-align: center;
+      background: var(--out);
+      color: var(--navy);
+      font-weight: 700;
+      border-radius: 4px;
+      padding: 0.22rem 0.35rem;
+      line-height: 1.15;
+    }
+    output.yes { background: var(--green); }
+    output.no { background: var(--amber); }
+    .bars { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
+    .bar-row { display: grid; grid-template-columns: 9.5rem 1fr auto; gap: 0.5rem; align-items: center; font-size: 0.85rem; }
+    .track { background: #e8eef4; border-radius: 99px; height: 0.7rem; overflow: hidden; }
+    .fill { background: var(--teal); height: 100%; border-radius: 99px; }
+    .fill.rate { background: var(--navy); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: 0.45rem 0.55rem; text-align: left; vertical-align: top; }
+    th { background: var(--teal); color: #fff; font-weight: 600; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    tfoot td { font-weight: 700; background: #e8eef4; }
+    .wide { grid-column: 1 / -1; }
+    .chart-note, .export-note { color: var(--muted); font-size: 0.8rem; margin: 0.45rem 0 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
+    button {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0.4rem 0.7rem;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+    button.tip {
+      position: relative;
+      grid-column: 2;
+      justify-self: center;
+      width: 1.15rem;
+      height: 1.15rem;
+      min-width: 1.15rem;
+      margin: 0;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid var(--teal);
+      color: var(--teal);
+      background: #fff;
+      font-size: 0.68rem;
+      font-weight: 700;
+      line-height: 1;
+      flex: 0 0 auto;
+    }
+    button.tip::after {
+      content: attr(data-tip);
+      display: none;
+      position: absolute;
+      z-index: 30;
+      right: 0;
+      top: calc(100% + 0.4rem);
+      width: 17.5rem;
+      padding: 0.55rem 0.65rem;
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(15, 44, 76, 0.16);
+      font-size: 0.8rem;
+      font-weight: 400;
+      line-height: 1.35;
+      text-align: left;
+      white-space: normal;
+    }
+    button.tip:hover::after { display: block; }
+    @media print {
+      body { background: #fff; }
+      .actions, .export-note, button.tip, header nav { display: none; }
+      header, section h2, th, output { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
+    details { margin-top: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem 1rem; }
+    details p { margin: 0.4rem 0; color: var(--ink); }
+    a { color: var(--teal); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Splunk Enterprise &amp; ES Premier CMP Sizing (without Splunk SOAR) - multi-site</h1>
+    <p>Enterprise 10.5 with Enterprise Security 8.8, two sites. Yellow cells are inputs. Hover the i beside a yellow field for the note. Defaults match the two-site recommendation: 7 indexers per site and 25 servers.</p>
+    <nav>
+      <a href="../">single-site</a>
+      <a href="./" aria-current="page">multi-site</a>
+    </nav>
+  </header>
+  <main>
+    <div id="status" class="status ok" role="status"></div>
+    <div class="layout">
+      <section>
+        <h2>1. Inputs</h2>
+        <form id="calc" class="block">
+          <h3>Workload</h3>
+          <label class="row">Total daily ingest, both sites <input name="ingest" type="number" min="0.01" step="1" value="1000"> <span class="hint">GB/day</span></label>
+          <label class="row">Share of ingest that enters at site 1 <input name="site1Share" type="number" min="0" max="100" step="1" value="50"> <span class="hint">%, site 2 receives the rest</span></label>
+          <label class="row">Design rate per indexer <input name="rate" type="number" min="0.01" step="1" value="150"> <span class="hint">GB/day</span></label>
+          <label class="row">Spare indexers per site, on top of the failover count <input name="spares" type="number" min="0" step="1" value="0"> <span class="hint">servers per site</span></label>
+          <label class="row">Indexer failures the disk must absorb, inside one site <input name="failures" type="number" min="0" step="1" value="2"> <span class="hint">peers</span></label>
+          <label class="row">Each site sized to accept all ingest
+            <select name="acceptAll"><option value="yes" selected>Yes</option><option value="no">No</option></select>
+          </label>
+
+          <h3>Retention</h3>
+          <label class="row">Hot/warm <input name="hotDays" type="number" min="0" step="1" value="90"> <span class="hint">days</span></label>
+          <label class="row">Cold <input name="coldDays" type="number" min="0" step="1" value="275"> <span class="hint">days</span></label>
+          <label class="row">Frozen archive, after cold <input name="frozenDays" type="number" min="0" step="1" value="365"> <span class="hint">days</span></label>
+          <label class="row">Frozen copies <input name="frozenCopies" type="number" min="0" step="1" value="2"> <span class="hint">copies</span></label>
+
+          <h3>Site replication</h3>
+          <label class="row">Raw copies on the originating site <input name="originRaw" type="number" min="1" max="10" step="1" value="2"> <span class="hint">origin</span></label>
+          <label class="row">Minimum raw copies at each site <input name="minRaw" type="number" min="1" max="10" step="1" value="1"> <span class="hint">site 1 and site 2</span></label>
+          <label class="row">Total raw copies <input name="totalRaw" type="number" min="1" max="10" step="1" value="3"> <span class="hint">total</span></label>
+          <label class="row">Searchable copies on the originating site <input name="originSearch" type="number" min="1" max="10" step="1" value="1"> <span class="hint">origin</span></label>
+          <label class="row">Minimum searchable copies at each site <input name="minSearch" type="number" min="1" max="10" step="1" value="1"> <span class="hint">site 1 and site 2</span></label>
+          <label class="row">Total searchable copies <input name="totalSearch" type="number" min="1" max="10" step="1" value="2"> <span class="hint">total</span></label>
+
+          <h3>Storage ratios</h3>
+          <label class="row">Raw journal <input name="rawPct" type="number" min="1" max="100" step="0.1" value="15"> <span class="hint">% of original</span></label>
+          <label class="row">Tsidx <input name="tsidxPct" type="number" min="1" max="100" step="0.1" value="35"> <span class="hint">% of original</span></label>
+          <label class="row">Data-model factor <input name="dmaFactor" type="number" min="0" step="0.1" value="3.4"> <span class="hint">GB per year, per daily GB</span></label>
+          <label class="row">Summary range <input name="dmaDays" type="number" min="0" step="1" value="365"> <span class="hint">days</span></label>
+          <label class="row">Multiply summaries by total searchable copies
+            <select name="dmaTimesSf"><option value="yes" selected>Yes</option><option value="no">No</option></select>
+          </label>
+          <label class="row">Frozen archive includes tsidx
+            <select name="frozenTsidx"><option value="no" selected>No</option><option value="yes">Yes</option></select>
+          </label>
+          <label class="row">Fill limit <input name="fillPct" type="number" min="50" max="95" step="1" value="80"> <span class="hint">% full</span></label>
+
+          <h3>Drives</h3>
+          <label class="row">NVMe drive size
+            <select name="nvmeTb">
+              <option value="1.92">1.92</option>
+              <option value="3.84">3.84</option>
+              <option value="7.68" selected>7.68</option>
+              <option value="15.36">15.36</option>
+              <option value="30.72">30.72</option>
+              <option value="61.44">61.44</option>
+            </select>
+            <span class="hint">TB each</span>
+          </label>
+          <label class="row">NVMe drives per indexer <input name="nvmeCount" type="number" min="2" step="1" value="4"> <span class="hint">even number, RAID 10</span></label>
+          <label class="row">Round each cold LUN up to <input name="coldStep" type="number" min="1" step="1" value="1"> <span class="hint">TB</span></label>
+          <label class="row">Round each frozen copy up to <input name="frozenStep" type="number" min="1" step="1" value="10"> <span class="hint">TB</span></label>
+
+          <h3>Cold performance</h3>
+          <label class="row">Minimum IOPS per cold LUN <input name="iopsMin" type="number" min="0" step="1" value="800"> <span class="hint">sustained</span></label>
+          <label class="row">Target IOPS per cold LUN <input name="iopsTarget" type="number" min="0" step="1" value="4000"> <span class="hint">if cold is searched often</span></label>
+
+          <h3>Server building blocks</h3>
+          <label class="row">Indexer physical cores
+            <select name="idxCores" class="span-value">
+              <option value="12">Minimum, 12 cores (24 vCPU)</option>
+              <option value="24" selected>Mid-range, 24 cores (48 vCPU)</option>
+              <option value="48">High-performance, 48 cores (96 vCPU)</option>
+            </select>
+          </label>
+          <label class="row">Indexer RAM <input name="idxRam" type="number" min="0" step="1" value="64"> <span class="hint">ES min 32 GB</span></label>
+          <label class="row">Enterprise Security search heads at site 1 <input name="es1" type="number" min="0" step="1" value="3"> <span class="hint">servers</span></label>
+          <label class="row">Enterprise Security search heads at site 2 <input name="es2" type="number" min="0" step="1" value="0"> <span class="hint">servers</span></label>
+          <label class="row">Enterprise Security search head cores <input name="esCores" type="number" min="0" step="1" value="16"> <span class="hint">physical cores (32 vCPU)</span></label>
+          <label class="row">Enterprise Security search head RAM <input name="esRam" type="number" min="0" step="1" value="128"> <span class="hint">GB</span></label>
+          <label class="row">Ad-hoc search heads at site 1 <input name="ah1" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">Ad-hoc search heads at site 2 <input name="ah2" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">Ad-hoc search head cores <input name="ahCores" type="number" min="0" step="1" value="16"> <span class="hint">cores</span></label>
+          <label class="row">Ad-hoc search head RAM <input name="ahRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Cluster managers <input name="cmCount" type="number" min="0" step="1" value="2"> <span class="hint">servers</span></label>
+          <label class="row">Cluster manager cores <input name="cmCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">Cluster manager RAM <input name="cmRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Deployer cores <input name="depCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">Deployer RAM <input name="depRam" type="number" min="0" step="1" value="32"> <span class="hint">GB</span></label>
+          <label class="row">License manager and monitoring console <input name="lmCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
+          <label class="row">License manager cores <input name="lmCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">License manager RAM <input name="lmRam" type="number" min="0" step="1" value="64"> <span class="hint">GB</span></label>
+          <label class="row">Deployment servers <input name="dsCount" type="number" min="0" step="1" value="2"> <span class="hint">servers</span></label>
+          <label class="row">Deployment server cores <input name="dsCores" type="number" min="0" step="1" value="16"></label>
+          <label class="row">Deployment server RAM <input name="dsRam" type="number" min="0" step="1" value="32"> <span class="hint">GB</span></label>
+          <div class="actions">
+            <button type="button" id="reset">Reset to the recommendation</button>
+            <button type="button" class="primary" id="pdf">Download PDF</button>
+            <button type="button" class="primary" id="xlsx">Download Excel</button>
+          </div>
+          <p class="export-note">PDF and Excel save the numbers currently on this page. The Excel file is a snapshot, so editing it does not recalculate. The multi-site workbook in this project still does. The CMP Word and PowerPoint template reads the single-site page.</p>
+        </form>
+      </section>
+
+      <section>
+        <h2>2. Results</h2>
+        <div class="block" id="results"></div>
+      </section>
+
+      <section class="wide">
+        <h2>3. Server bill of materials</h2>
+        <div class="block">
+          <table>
+            <thead>
+              <tr><th>Role</th><th>Qty</th><th>Cores each</th><th>RAM GB each</th><th>Cores</th><th>RAM GB</th><th>Disk</th></tr>
+            </thead>
+            <tbody id="bom"></tbody>
+            <tfoot id="bom-total"></tfoot>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <details>
+      <summary>How the math works</summary>
+      <p>With each site sized to accept all ingest, both sites get the same indexer count: total ingest ÷ design rate, rounded up, plus the spare indexers per site. Defaults: 1,000 ÷ 150 rounds up to 7, plus 0 spares = 7 per site, 14 in all.</p>
+      <p>A site loss sends the full 1,000 GB/day to the surviving site. Seven indexers run at 143 GB/day, inside the 150 GB/day rating. The same outage plus the two local indexer failures used for disk sizing is 200 GB/day. Set spare indexers per site to 2 if that case must also stay inside the rating. That raises the count to 9 per site.</p>
+      <p>The copy rules are origin:2, one raw copy and one searchable copy on each site, three raw copies and two searchable copies in total. The originating site keeps two raw copies and one searchable copy. The other site keeps one of each. Across both sites that is still 1,000 × (0.15 × 3 + 0.35 × 2) = 1,150 GB per retained day, 575 GB of it at each site. A terabyte in this calculator is 1,000 GB.</p>
+      <p>Disk is not doubled for a site loss. Each site stores only the copies that belong there, on its own NVMe and its own SAN. Headroom is for indexer failures inside the site. Defaults: 55.15 TB hot/warm and 158.13 TB cold per site. After two failures, five peers remain. Hot/warm needs 13.79 TB usable, and four 7.68 TB drives in RAID 10 provide 15.36 TB. Cold rounds to a 40 TB LUN. Fourteen indexers buy 560 TB of SAN and 215 TB of usable NVMe.</p>
+      <p>Summaries are daily GB × 3.4 × (summary days ÷ 365) ÷ 1,000, times the total searchable copies when that switch is Yes. Defaults: 6.8 TB, split across the sites by where the searchable copies sit, 3.4 TB on each site’s NVMe.</p>
+      <p>Frozen is calculated once for the whole ingest, then rounded and multiplied by the number of copies. Defaults: 70 TB per copy, 140 TB for two copies. Place one copy in each site. It is not multiplied by the replication factor. Enterprise Security stays a cluster in site 1. Set the site 2 Enterprise Security count to 3 to add a warm standby and a second deployer, which makes 29 servers.</p>
+    </details>
+  </main>
+  <script>
+    function excelRoundUp(n) {
+      if (!Number.isFinite(n)) return NaN;
+      const adjusted = Math.abs(n) < 1e-10 ? 0 : n;
+      return adjusted < 0 ? Math.floor(adjusted) : Math.ceil(adjusted - 1e-9);
+    }
+    function num(form, name) {
+      const value = Number(form.elements[name].value);
+      return Number.isFinite(value) ? value : NaN;
+    }
+    function yes(form, name) {
+      return form.elements[name].value === "yes";
+    }
+    function siteCount(acceptAll, ingest, siteIngest, rate, spares) {
+      const base = acceptAll ? excelRoundUp(ingest / rate) : excelRoundUp(Math.max(siteIngest, 0) / rate);
+      return base + spares;
+    }
+    function calculate(p) {
+      const site1Ingest = p.ingest * p.site1Share;
+      const site2Ingest = p.ingest - site1Ingest;
+      const rawMinOrigin = Math.max(p.originRaw, p.minRaw);
+      const rawExtra = p.totalRaw - rawMinOrigin - p.minRaw;
+      const rawOnOrigin = rawMinOrigin + Math.max(0, rawExtra);
+      const rawOnOther = p.minRaw;
+      const searchMinOrigin = Math.max(p.originSearch, p.minSearch);
+      const searchExtra = p.totalSearch - searchMinOrigin - p.minSearch;
+      const searchOnOrigin = searchMinOrigin + Math.max(0, searchExtra);
+      const searchOnOther = p.minSearch;
+      const born = (ingest, rawCopies, searchCopies) => ingest * (p.raw * rawCopies + p.tsidx * searchCopies);
+      const gb1 = born(site1Ingest, rawOnOrigin, searchOnOrigin) + born(site2Ingest, rawOnOther, searchOnOther);
+      const gb2 = born(site2Ingest, rawOnOrigin, searchOnOrigin) + born(site1Ingest, rawOnOther, searchOnOther);
+      const dma = p.ingest * p.dmaFactor * (p.dmaDays / 365) / 1000 * (p.dmaTimesSf ? p.totalSearch : 1);
+      const weight1 = site1Ingest * searchOnOrigin + site2Ingest * searchOnOther;
+      const weight2 = site2Ingest * searchOnOrigin + site1Ingest * searchOnOther;
+      const weight = weight1 + weight2;
+      const dma1 = weight === 0 ? 0 : dma * weight1 / weight;
+      const dma2 = weight === 0 ? 0 : dma * weight2 / weight;
+      const hot1 = gb1 * p.hotDays / 1000 + dma1;
+      const hot2 = gb2 * p.hotDays / 1000 + dma2;
+      const cold1 = gb1 * p.coldDays / 1000;
+      const cold2 = gb2 * p.coldDays / 1000;
+      const n1 = siteCount(p.acceptAll, p.ingest, site1Ingest, p.rate, p.spares);
+      const n2 = siteCount(p.acceptAll, p.ingest, site2Ingest, p.rate, p.spares);
+      const indexers = n1 + n2;
+      const surv1 = n1 - p.failures;
+      const surv2 = n2 - p.failures;
+      const perNormal1 = n1 > 0 ? site1Ingest / n1 : null;
+      const perNormal2 = n2 > 0 ? site2Ingest / n2 : null;
+      const perDown1 = n1 > 0 ? p.ingest / n1 : null;
+      const perDown2 = n2 > 0 ? p.ingest / n2 : null;
+      const perHarsh1 = surv1 >= 1 ? p.ingest / surv1 : null;
+      const perHarsh2 = surv2 >= 1 ? p.ingest / surv2 : null;
+      const siteLossOk = perDown1 != null && perDown2 != null && perDown1 <= p.rate + 1e-9 && perDown2 <= p.rate + 1e-9;
+      const hotReq = (hot, survivors) => survivors >= 1 && p.fill > 0 ? (hot / survivors) / p.fill : null;
+      const coldReq = (cold, survivors) => survivors >= 1 && p.fill > 0 ? (cold / survivors) / p.fill : null;
+      const hotReq1 = hotReq(hot1, surv1);
+      const hotReq2 = hotReq(hot2, surv2);
+      const coldReq1 = coldReq(cold1, surv1);
+      const coldReq2 = coldReq(cold2, surv2);
+      const roundStep = (value, step) => value == null || step <= 0 ? null : excelRoundUp(value / step) * step;
+      const lun1 = roundStep(coldReq1, p.coldStep);
+      const lun2 = roundStep(coldReq2, p.coldStep);
+      const raidUsable = p.nvmeCount * p.nvmeTb / 2;
+      const hotFits1 = hotReq1 == null ? null : raidUsable + 1e-6 >= hotReq1;
+      const hotFits2 = hotReq2 == null ? null : raidUsable + 1e-6 >= hotReq2;
+      let minDrives = null;
+      if (p.nvmeTb > 0 && hotReq1 != null && hotReq2 != null) {
+        let n = excelRoundUp((Math.max(hotReq1, hotReq2) * 2) / p.nvmeTb);
+        if (n % 2 === 1) n += 1;
+        minDrives = n;
+      }
+      const frozenFrac = p.frozenTsidx ? p.raw + p.tsidx : p.raw;
+      const frozenData = p.ingest * frozenFrac * p.frozenDays / 1000;
+      const frozenProv = p.fill > 0 ? frozenData / p.fill : null;
+      const frozenBuyOne = roundStep(frozenProv, p.frozenStep);
+      const frozenBuyAll = frozenBuyOne == null ? null : frozenBuyOne * p.frozenCopies;
+      const replicated = p.ingest * (p.raw * rawOnOther + p.tsidx * searchOnOther);
+      const deployers = (p.es1 >= 3 ? 1 : 0) + (p.es2 >= 3 ? 1 : 0);
+      const servers = indexers + p.es1 + p.es2 + p.ah1 + p.ah2 + deployers + p.cmCount + p.lmCount + p.dsCount;
+      const cores = indexers * p.idxCores + (p.es1 + p.es2) * p.esCores + (p.ah1 + p.ah2) * p.ahCores + deployers * p.depCores + p.cmCount * p.cmCores + p.lmCount * p.lmCores + p.dsCount * p.dsCores;
+      const ram = indexers * p.idxRam + (p.es1 + p.es2) * p.esRam + (p.ah1 + p.ah2) * p.ahRam + deployers * p.depRam + p.cmCount * p.cmRam + p.lmCount * p.lmRam + p.dsCount * p.dsRam;
+      const rawFit = rawExtra >= -1e-9;
+      const searchFit = searchExtra >= -1e-9;
+      const copiesFit = searchOnOrigin <= rawOnOrigin + 1e-9 && searchOnOther <= rawOnOther + 1e-9;
+      const peersOk = surv1 >= rawOnOrigin && surv2 >= rawOnOrigin;
+      const raidOk = p.nvmeCount >= 2 && p.nvmeCount % 2 === 0;
+      const es1Ok = p.es1 >= 3 && p.es1 % 2 === 1;
+      const es2Ok = p.es2 === 0 || (p.es2 >= 3 && p.es2 % 2 === 1);
+      const san1 = lun1 == null ? null : n1 * lun1;
+      const san2 = lun2 == null ? null : n2 * lun2;
+      const san = san1 == null || san2 == null ? null : san1 + san2;
+      const ready = siteLossOk && hotFits1 && hotFits2 && rawFit && searchFit && copiesFit && peersOk && raidOk && es1Ok && es2Ok;
+      return {
+        site1Ingest, site2Ingest, n1, n2, indexers, perNormal1, perNormal2, perDown1, perDown2, perHarsh1, perHarsh2, siteLossOk,
+        rawOnOrigin, rawOnOther, searchOnOrigin, searchOnOther, gb1, gb2, gbBoth: gb1 + gb2,
+        hot1, hot2, cold1, cold2, hotBoth: hot1 + hot2, coldBoth: cold1 + cold2, dma, dma1, dma2,
+        frozenFrac, frozenData, frozenProv, frozenBuyOne, frozenBuyAll, replicated,
+        surv1, surv2, hotReq1, hotReq2, raidUsable, hotFits1, hotFits2, minDrives, coldReq1, coldReq2, lun1, lun2,
+        nvmeDrives: indexers * p.nvmeCount, nvmeRaw: indexers * p.nvmeCount * p.nvmeTb, nvmeUsable: indexers * raidUsable,
+        san1, san2, san, iopsMin: indexers * p.iopsMin, iopsTarget: indexers * p.iopsTarget,
+        deployers, servers, cores, ram, rawFit, searchFit, copiesFit, peersOk, raidOk, es1Ok, es2Ok, ready,
+        rate: p.rate, nvmeTb: p.nvmeTb, nvmeCount: p.nvmeCount,
+        es1: p.es1, es2: p.es2, esCores: p.esCores, esRam: p.esRam,
+        ah1: p.ah1, ah2: p.ah2, ahCores: p.ahCores, ahRam: p.ahRam,
+        cmCount: p.cmCount, cmCores: p.cmCores, cmRam: p.cmRam,
+        depCores: p.depCores, depRam: p.depRam,
+        lmCount: p.lmCount, lmCores: p.lmCores, lmRam: p.lmRam,
+        dsCount: p.dsCount, dsCores: p.dsCores, dsRam: p.dsRam,
+        idxCores: p.idxCores, idxRam: p.idxRam
+      };
+    }
+    function readForm(form) {
+      return {
+        ingest: num(form, "ingest"), site1Share: num(form, "site1Share") / 100, rate: num(form, "rate"),
+        spares: num(form, "spares"), failures: num(form, "failures"), acceptAll: yes(form, "acceptAll"),
+        hotDays: num(form, "hotDays"), coldDays: num(form, "coldDays"),
+        frozenDays: num(form, "frozenDays"), frozenCopies: num(form, "frozenCopies"),
+        originRaw: num(form, "originRaw"), minRaw: num(form, "minRaw"), totalRaw: num(form, "totalRaw"),
+        originSearch: num(form, "originSearch"), minSearch: num(form, "minSearch"), totalSearch: num(form, "totalSearch"),
+        raw: num(form, "rawPct") / 100, tsidx: num(form, "tsidxPct") / 100, dmaFactor: num(form, "dmaFactor"),
+        dmaDays: num(form, "dmaDays"), dmaTimesSf: yes(form, "dmaTimesSf"), frozenTsidx: yes(form, "frozenTsidx"),
+        fill: num(form, "fillPct") / 100, nvmeTb: num(form, "nvmeTb"), nvmeCount: num(form, "nvmeCount"),
+        coldStep: num(form, "coldStep"), frozenStep: num(form, "frozenStep"), iopsMin: num(form, "iopsMin"),
+        iopsTarget: num(form, "iopsTarget"), idxCores: num(form, "idxCores"), idxRam: num(form, "idxRam"),
+        es1: num(form, "es1"), es2: num(form, "es2"), esCores: num(form, "esCores"), esRam: num(form, "esRam"),
+        ah1: num(form, "ah1"), ah2: num(form, "ah2"), ahCores: num(form, "ahCores"), ahRam: num(form, "ahRam"),
+        cmCount: num(form, "cmCount"), cmCores: num(form, "cmCores"), cmRam: num(form, "cmRam"),
+        depCores: num(form, "depCores"), depRam: num(form, "depRam"),
+        lmCount: num(form, "lmCount"), lmCores: num(form, "lmCores"), lmRam: num(form, "lmRam"),
+        dsCount: num(form, "dsCount"), dsCores: num(form, "dsCores"), dsRam: num(form, "dsRam")
+      };
+    }
+    const fmt0 = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+    const fmt1 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const fmt2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function text(value, kind) {
+      if (value == null || !Number.isFinite(value)) return "—";
+      if (kind === "int") return fmt0.format(value);
+      if (kind === "1") return fmt1.format(value);
+      if (kind === "pct") return fmt1.format(value * 100) + "%";
+      return fmt2.format(value);
+    }
+    function row(label, value, kind, unit, flag) {
+      const cls = flag === true ? "yes" : flag === false ? "no" : "";
+      const shown = flag == null ? text(value, kind) : (flag ? "Yes" : "No");
+      return `<div class="result"><span>${label}</span><output class="${cls}">${shown}</output><span class="unit">${unit || ""}</span></div>`;
+    }
+    function checkRow(label, ok, badText) {
+      const good = ok === true;
+      return `<div class="result"><span>${label}</span><output class="${good ? "yes" : "no"}">${good ? "Yes" : badText}</output><span class="unit"></span></div>`;
+    }
+    function render(r) {
+      const host = document.getElementById("results");
+      const groups = [
+        ["Indexers", [
+          row("Ingest that enters at site 1", r.site1Ingest, "1", "GB/day"),
+          row("Ingest that enters at site 2", r.site2Ingest, "1", "GB/day"),
+          row("Indexers at site 1", r.n1, "int", "servers"),
+          row("Indexers at site 2", r.n2, "int", "servers"),
+          row("Indexers to buy", r.indexers, "int", "servers"),
+          row("GB/day per indexer, site 1, normal", r.perNormal1, "1", "GB/day"),
+          row("GB/day per indexer, site 2, normal", r.perNormal2, "1", "GB/day"),
+          row("GB/day per indexer, site 1, if site 2 is down", r.perDown1, "1", "GB/day"),
+          row("GB/day per indexer, site 2, if site 1 is down", r.perDown2, "1", "GB/day"),
+          row("Site 1, other site down and local failures", r.perHarsh1, "1", "GB/day"),
+          row("Site 2, other site down and local failures", r.perHarsh2, "1", "GB/day"),
+          row("A site loss stays inside the design rate", null, null, "", r.siteLossOk)
+        ]],
+        ["Where the copies sit", [
+          row("Raw copies on the originating site", r.rawOnOrigin, "int", "copies"),
+          row("Raw copies on the other site", r.rawOnOther, "int", "copies"),
+          row("Searchable copies on the originating site", r.searchOnOrigin, "int", "copies"),
+          row("Searchable copies on the other site", r.searchOnOther, "int", "copies")
+        ]],
+        ["Data volume", [
+          row("Online GB added per day, both sites", r.gbBoth, "1", "GB"),
+          row("Online GB added per day, site 1", r.gb1, "1", "GB"),
+          row("Online GB added per day, site 2", r.gb2, "1", "GB"),
+          row("Hot/warm, site 1, including summaries", r.hot1, "2", "TB"),
+          row("Hot/warm, site 2, including summaries", r.hot2, "2", "TB"),
+          row("Cold, site 1", r.cold1, "2", "TB"),
+          row("Cold, site 2", r.cold2, "2", "TB"),
+          row("Hot/warm, both sites", r.hotBoth, "2", "TB"),
+          row("Cold, both sites", r.coldBoth, "2", "TB"),
+          row("Cross-site replication, both directions", r.replicated, "1", "GB/day"),
+          row("Frozen fraction of original, one copy", r.frozenFrac, "pct"),
+          row("Frozen data, one copy", r.frozenData, "2", "TB"),
+          row("Frozen to provision, one copy, before rounding", r.frozenProv, "2", "TB"),
+          row("Frozen to buy, one copy", r.frozenBuyOne, "int", "TB"),
+          row("Frozen to buy, all copies", r.frozenBuyAll, "int", "TB")
+        ]],
+        ["Disk per indexer", [
+          row("Peers left at site 1 after the failure count", r.surv1, "int", "survivors"),
+          row("Peers left at site 2 after the failure count", r.surv2, "int", "survivors"),
+          row("Hot/warm usable space required, site 1", r.hotReq1, "2", "TB"),
+          row("Hot/warm usable space required, site 2", r.hotReq2, "2", "TB"),
+          row("RAID 10 usable space from the drives entered", r.raidUsable, "2", "TB"),
+          row("Drives cover site 1", null, null, "", r.hotFits1),
+          row("Drives cover site 2", null, null, "", r.hotFits2),
+          row("Minimum even NVMe count that covers both sites", r.minDrives, "int", "drives"),
+          row("Cold usable space required, site 1", r.coldReq1, "2", "TB"),
+          row("Cold usable space required, site 2", r.coldReq2, "2", "TB"),
+          row("Cold LUN, site 1", r.lun1, "int", "TB"),
+          row("Cold LUN, site 2", r.lun2, "int", "TB")
+        ]],
+        ["Cluster buy", [
+          row("NVMe drives", r.nvmeDrives, "int", "drives"),
+          row("NVMe raw", r.nvmeRaw, "2", "TB"),
+          row("NVMe usable, RAID 10", r.nvmeUsable, "2", "TB"),
+          row("Cold SAN, site 1", r.san1, "int", "TB"),
+          row("Cold SAN, site 2", r.san2, "int", "TB"),
+          row("Cold SAN, both sites", r.san, "int", "TB"),
+          row("Minimum IOPS, both arrays", r.iopsMin, "int", "IOPS"),
+          row("Target IOPS, both arrays", r.iopsTarget, "int", "IOPS")
+        ]],
+        ["Servers", [
+          row("Search head cluster deployers", r.deployers, "int", "one per ES cluster"),
+          row("Servers to buy", r.servers, "int"),
+          row("Physical cores", r.cores, "int", "cores"),
+          row("RAM", r.ram, "int", "GB")
+        ]],
+        ["Checks", [
+          checkRow("Raw copy minimums fit inside the total", r.rawFit, "No — origin and per-site minimums exceed the total"),
+          checkRow("Searchable minimums fit inside the total", r.searchFit, "No — searchable minimums exceed the total"),
+          checkRow("Searchable copies fit on the raw copies", r.copiesFit, "No — a site is asked to search more copies than it stores"),
+          checkRow("Enough surviving peers to hold the origin copies", r.peersOk, "No — a site cannot place that many copies after the failures"),
+          checkRow("NVMe count is valid for RAID 10", r.raidOk, "No — use an even number of drives, at least 2"),
+          checkRow("Enterprise Security at site 1", r.es1Ok, "Use an odd number of at least 3"),
+          checkRow("Enterprise Security at site 2", r.es2Ok, "Use 0, or an odd number of at least 3")
+        ]]
+      ];
+      const maxBar = Math.max(r.rate || 0, r.perNormal1 || 0, r.perDown1 || 0, r.perHarsh1 || 0, 1);
+      const bar = (label, value, cls) => {
+        const width = value == null ? 0 : Math.min(100, (value / maxBar) * 100);
+        return `<div class="bar-row"><span>${label}</span><div class="track"><div class="fill ${cls || ""}" style="width:${width}%"></div></div><span>${text(value, "1")}</span></div>`;
+      };
+      host.innerHTML = groups.map(([title, rows]) => `<h3>${title}</h3>${rows.join("")}`).join("")
+        + `<h3>Ingest per indexer at site 1</h3><div class="bars">`
+        + bar("Design rate", r.rate, "rate")
+        + bar("Site 1 normal", r.perNormal1)
+        + bar("Site 2 down", r.perDown1)
+        + bar("Site down and local failures", r.perHarsh1)
+        + `</div><p class="chart-note">The chart is site 1. With the defaults, normal operation is about 71 GB/day and a site loss is 143 GB/day, inside the 150 GB/day rating. A site loss plus the two local indexer failures used for disk sizing is 200 GB/day. Add spare indexers per site if that case must also stay inside the rating.</p>`;
+      const status = document.getElementById("status");
+      status.className = "status " + (r.ready ? "ok" : "warn");
+      status.textContent = r.ready
+        ? "Ready — inputs satisfy the two-site design rules"
+        : "Review the checks before using these numbers";
+      const diskFor = (lun) => {
+        const lunText = lun == null ? "—" : fmt0.format(lun) + " TB";
+        return `${fmt0.format(r.nvmeCount)} × ${fmt2.format(r.nvmeTb)} TB NVMe, RAID 10 (${fmt1.format(r.raidUsable)} TB). Cold LUN ${lunText}.`;
+      };
+      const roles = [
+        ["Indexer, site 1", r.n1, r.idxCores, r.idxRam, diskFor(r.lun1)],
+        ["Indexer, site 2", r.n2, r.idxCores, r.idxRam, diskFor(r.lun2)],
+        ["Enterprise Security search head, site 1", r.es1, r.esCores, r.esRam, "200 GB SSD plus 1 TB NVMe. Active cluster. Not stretched to site 2."],
+        ["Enterprise Security search head, site 2", r.es2, r.esCores, r.esRam, "Warm standby only. Leave the count at 0 when site 2 does not host Enterprise Security."],
+        ["Ad-hoc search head, site 1", r.ah1, r.ahCores, r.ahRam, "1 TB NVMe. Enterprise Security is not installed."],
+        ["Ad-hoc search head, site 2", r.ah2, r.ahCores, r.ahRam, "1 TB NVMe. Searches site 2, including the copy of site 1 data."],
+        ["Search head cluster deployer", r.deployers, r.depCores, r.depRam, "500 GB SSD. One for each Enterprise Security cluster."],
+        ["Cluster manager", r.cmCount, r.cmCores, r.cmRam, "500 GB SSD. Place one in each site."],
+        ["License manager and monitoring console", r.lmCount, r.lmCores, r.lmRam, "1 TB SSD. One combined host at site 1."],
+        ["Deployment server", r.dsCount, r.dsCores, r.dsRam, "500 GB SSD. One in each site."]
+      ];
+      document.getElementById("bom").innerHTML = roles.map(([role, qty, cores, ram, note]) =>
+        `<tr><td>${role}</td><td class="num">${text(qty, "int")}</td><td class="num">${text(cores, "int")}</td><td class="num">${text(ram, "int")}</td><td class="num">${text(qty * cores, "int")}</td><td class="num">${text(qty * ram, "int")}</td><td>${note}</td></tr>`
+      ).join("");
+      const qtySum = roles.reduce((s, row) => s + row[1], 0);
+      const coreSum = roles.reduce((s, row) => s + row[1] * row[2], 0);
+      const ramSum = roles.reduce((s, row) => s + row[1] * row[3], 0);
+      document.getElementById("bom-total").innerHTML = `<tr><td>Total</td><td class="num">${text(qtySum, "int")}</td><td></td><td></td><td class="num">${text(coreSum, "int")}</td><td class="num">${text(ramSum, "int")}</td><td></td></tr>`;
+    }
+    const notes = {
+      ingest: "Combined volume indexed per day. The default is 1,000 GB.",
+      site1Share: "50% means each site originates 500 GB/day. Failover sizing still uses the total.",
+      rate: "Ceiling used to count indexers. 150 GB/day is the Enterprise Security planning rate from the recommendation.",
+      spares: "The recommendation uses 0. Set this to 2 if a site must stay inside the design rate after the other site is down and two local indexers are also down.",
+      failures: "Copies that belong to a site are rebuilt onto the surviving peers in that site. The recommendation uses 2.",
+      acceptAll: "Yes: each site can take the full daily ingest if the other site is lost. No: each site is sized only for the ingest that originates there.",
+      hotDays: "Local NVMe at the site that holds the bucket.",
+      coldDays: "SAN at the same site. Each site has its own array.",
+      frozenDays: "Raw journal, written once and replicated. Not multiplied by the replication factor.",
+      frozenCopies: "One copy at each site with the default of 2.",
+      originRaw: "origin:2. The site where the data arrives keeps two raw copies.",
+      minRaw: "site1:1, site2:1. Every site keeps at least one raw copy of every bucket.",
+      totalRaw: "total:3. Same number of raw copies as the single-site replication factor of 3.",
+      originSearch: "origin:1.",
+      minSearch: "site1:1, site2:1. A site loss still leaves a searchable copy.",
+      totalSearch: "total:2. Same number of tsidx copies as the single-site search factor of 2.",
+      rawPct: "Splunk planning figure. Compressed raw data is about 15% of the original size.",
+      tsidxPct: "Splunk planning figure for the index files on a searchable copy.",
+      dmaFactor: "Enterprise Security: accelerated storage per year = daily GB x 3.4.",
+      dmaDays: "The 3.4 factor is a one-year figure.",
+      dmaTimesSf: "Yes stores a summary with each searchable copy. The default turns 3.4 TB into 6.8 TB, then splits that across the sites.",
+      frozenTsidx: "No keeps the raw journal only. Yes archives the whole bucket.",
+      fillPct: "A rebuild inside a site should still land near this full.",
+      nvmeTb: "The two-site recommendation uses 7.68 TB drives. Four of them in RAID 10 give 15.36 TB usable. The list is the enterprise U.2 and E3.S sizes.",
+      nvmeCount: "RAID 10 needs an even count of at least 2. Usable space is half the raw capacity.",
+      coldStep: "Procurement step. 1 TB rounds 39.5 TB up to 40 TB.",
+      frozenStep: "Procurement step. 10 TB rounds 68.4 TB up to 70 TB.",
+      iopsMin: "Splunk's floor for a Splunk data volume.",
+      iopsTarget: "Use the target when investigators routinely search past 90 days.",
+      idxCores: "Splunk reference indexer builds. Minimum is 12 physical cores (24 vCPU). Mid-range is 24 physical cores (48 vCPU). High-performance is 48 physical cores (96 vCPU).",
+      idxRam: "Enterprise Security requires at least 32 GB on each indexer. Mid-range is 64 GB.",
+      es1: "The active cluster. It stays in one site and is not stretched.",
+      es2: "Leave at 0 for the 25-server design. Set to 3 for a warm standby, which also adds a deployer.",
+      esCores: "Published Enterprise Security search head specification: 16 physical cores, which is 32 vCPU.",
+      esRam: "Above the 32 GB minimum, for detections and asset lookups.",
+      ah1: "Does not run Enterprise Security.",
+      ah2: "Lets site 2 search if the Enterprise Security site is down.",
+      ahCores: "Platform minimum for a search head is 16 cores.",
+      ahRam: "64 GB is the recommendation for this ingest.",
+      cmCount: "One active, one standby, one in each site.",
+      cmRam: "Headroom for a year of buckets.",
+      depCores: "Deployer count is calculated: one per Enterprise Security cluster of 3 or more.",
+      depRam: "32 GB on each deployer.",
+      lmCount: "One combined host, at site 1.",
+      dsCount: "One in each site, so a site loss does not take away the only deployment server."
+    };
+    function pdfSafe(text) {
+      return String(text).replace(/[^\x20-\x7E]/g, (ch) => ({
+        "\u2014": "-", "\u2013": "-", "\u00d7": "x", "\u00f7": "/", "\u2212": "-",
+        "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'
+      }[ch] || " "));
+    }
+    function pdfEscape(text) {
+      return pdfSafe(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    }
+    const helveticaWidths = {
+      " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667, "'": 191,
+      "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333, ".": 278, "/": 278,
+      "0": 556, "1": 556, "2": 556, "3": 556, "4": 556, "5": 556, "6": 556, "7": 556, "8": 556, "9": 556,
+      ":": 278, ";": 278, "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015,
+      A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722, I: 278, J: 500, K: 667, L: 556, M: 833,
+      N: 722, O: 778, P: 667, Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667, Y: 667, Z: 611,
+      "[": 278, "\\": 278, "]": 278, "^": 469, _: 556, "`": 333,
+      a: 556, b: 556, c: 500, d: 556, e: 556, f: 278, g: 556, h: 556, i: 222, j: 222, k: 500, l: 222, m: 833,
+      n: 556, o: 556, p: 556, q: 556, r: 333, s: 500, t: 278, u: 556, v: 500, w: 722, x: 500, y: 500, z: 500,
+      "{": 334, "|": 260, "}": 334, "~": 584
+    };
+    function textWidth(text, size, bold) {
+      const clean = pdfSafe(text);
+      let units = 0;
+      for (const ch of clean) units += helveticaWidths[ch] || 520;
+      return units / 1000 * size * (bold ? 1.06 : 1);
+    }
+    function wrapToWidth(text, size, maxWidth, bold) {
+      const words = pdfSafe(text).split(/\s+/).filter(Boolean);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const next = current ? current + " " + word : word;
+        if (current && textWidth(next, size, bold) > maxWidth) {
+          lines.push(current);
+          current = word;
+        } else current = next;
+      }
+      if (current) lines.push(current);
+      return lines.length ? lines : [""];
+    }
+    function clipLine(text, size, maxWidth, bold) {
+      const clean = pdfSafe(text);
+      if (textWidth(clean, size, bold) <= maxWidth) return clean;
+      let kept = clean;
+      while (kept.length > 1 && textWidth(kept + "...", size, bold) > maxWidth) kept = kept.slice(0, -1);
+      return kept + "...";
+    }
+    function pdfNum(value) {
+      return (Math.round(value * 100) / 100).toString();
+    }
+    function buildReportPdf(model) {
+      const pageW = 842;
+      const pageH = 595;
+      const margin = 22;
+      const footer = 24;
+      const gap = 10;
+      const colW = (pageW - margin * 2 - gap) / 2;
+      const navy = "0.059 0.173 0.298";
+      const teal = "0.055 0.431 0.431";
+      const ink = "0.122 0.161 0.216";
+      const muted = "0.361 0.420 0.478";
+      const line = "0.835 0.867 0.902";
+      const hairline = "0.933 0.949 0.965";
+      const yellow = "1 0.957 0.800";
+      const yellowInk = "0.114 0.306 0.537";
+      const out = "0.906 0.957 0.953";
+      const green = "0.898 0.965 0.933";
+      const amber = "1 0.957 0.878";
+      const bg = "0.957 0.969 0.980";
+      const track = "0.910 0.933 0.957";
+      const white = "1 1 1";
+      const pages = [];
+      let cmd = [];
+      function fillRect(x, y, w, h, color) {
+        cmd.push(color + " rg");
+        cmd.push(pdfNum(x) + " " + pdfNum(y) + " " + pdfNum(w) + " " + pdfNum(h) + " re f");
+      }
+      function strokeRect(x, y, w, h, color) {
+        cmd.push(color + " RG");
+        cmd.push("0.8 w");
+        cmd.push(pdfNum(x) + " " + pdfNum(y) + " " + pdfNum(w) + " " + pdfNum(h) + " re S");
+      }
+      function write(x, y, text, size, font, color) {
+        cmd.push(color + " rg");
+        cmd.push("BT " + font + " " + size + " Tf " + pdfNum(x) + " " + pdfNum(y) + " Td (" + pdfEscape(text) + ") Tj ET");
+      }
+      function rule(x, y, w) {
+        cmd.push(hairline + " RG");
+        cmd.push("0.7 w");
+        cmd.push(pdfNum(x) + " " + pdfNum(y) + " m " + pdfNum(x + w) + " " + pdfNum(y) + " l S");
+      }
+      function paintHeader(continued) {
+        fillRect(0, pageH - 46, pageW, 46, navy);
+        write(margin, pageH - 22, "Splunk Enterprise & ES Premier CMP Sizing (without Splunk SOAR) - multi-site", 11, "/F2", white);
+        const subtitle = continued
+          ? "Enterprise 10.5 with Enterprise Security 8.8"
+          : "Enterprise 10.5 with Enterprise Security 8.8, two sites. Yellow cells are inputs. Defaults match the two-site recommendation.";
+        write(margin, pageH - 36, clipLine(subtitle, 8, pageW - margin * 2, false), 8, "/F1", "0.839 0.886 0.925");
+      }
+      function paintStatus(top) {
+        fillRect(margin, top - 20, pageW - margin * 2, 20, model.statusOk ? green : amber);
+        write(margin + 8, top - 14, model.status, 9, "/F2", navy);
+        return top - 28;
+      }
+      function fieldItem(row, kind) {
+        const inner = colW - 16;
+        const valueSize = 8;
+        const shown = row.shown || row.value || "";
+        const unitW = row.unit ? textWidth(row.unit, 6.5, false) + 8 : 0;
+        const natural = textWidth(shown, valueSize, true) + 12;
+        const stacked = natural > 150;
+        const pillW = Math.min(150, Math.max(46, natural));
+        const labelMax = Math.max(80, stacked ? inner : inner - pillW - unitW - 8);
+        const wrappedLabel = wrapToWidth(row.label, 8, labelMax, false);
+        const labelLines = wrappedLabel.slice(0, 2);
+        if (wrappedLabel.length > 2) labelLines[1] = clipLine(wrappedLabel.slice(1).join(" "), 8, labelMax, false);
+        const valueLines = stacked ? wrapToWidth(shown, valueSize, inner - 8, true).slice(0, 2) : [shown];
+        const h = Math.max(15, 5 + labelLines.length * 9 + (stacked ? 4 + valueLines.length * 10 : 0));
+        return {
+          h,
+          draw(x, top) {
+            const labelBottom = top - 3 - labelLines.length * 9;
+            labelLines.forEach((line, i) => write(x, top - 11 - i * 9, line, 8, "/F1", ink));
+            const tone = row.tone || (kind === "input" ? "input" : "value");
+            const fill = tone === "input" ? yellow : tone === "yes" ? green : tone === "no" ? amber : out;
+            const color = tone === "input" ? yellowInk : navy;
+            if (!stacked) {
+              const pillX = x + inner - unitW - pillW;
+              const pillY = top - 13;
+              fillRect(pillX, pillY, pillW, 11, fill);
+              write(pillX + Math.max(4, (pillW - textWidth(shown, valueSize, true)) / 2), pillY + 2.5, shown, valueSize, "/F2", color);
+              if (row.unit) write(x + inner - textWidth(row.unit, 6.5, false), pillY + 2.5, row.unit, 6.5, "/F1", muted);
+            } else {
+              valueLines.forEach((line, i) => {
+                const y = labelBottom - 12 - i * 10;
+                const w = Math.min(inner, textWidth(line, valueSize, true) + 12);
+                fillRect(x, y, w, 11, fill);
+                write(x + 6, y + 2.5, line, valueSize, "/F2", color);
+              });
+            }
+            rule(x, top - h + 1, inner);
+          }
+        };
+      }
+      function subheadItem(title) {
+        return {
+          h: 16,
+          keep: true,
+          draw(x, top) {
+            write(x, top - 12, title, 8, "/F2", teal);
+          }
+        };
+      }
+      const leftItems = [];
+      for (const group of model.inputGroups) {
+        leftItems.push(subheadItem(group.title));
+        for (const row of group.rows) leftItems.push(fieldItem({ label: row.label, shown: row.value, unit: row.unit, tone: "input" }, "input"));
+      }
+      const rightItems = [];
+      for (const section of model.sections) {
+        rightItems.push(subheadItem(section.title));
+        for (const row of section.rows) {
+          if (row.kind === "bar") continue;
+          rightItems.push(fieldItem(row, "result"));
+        }
+        if (section.bars) {
+          const noteLines = section.note ? wrapToWidth(section.note, 7, colW - 16, false) : [];
+          const h = 4 + section.bars.length * 14 + noteLines.length * 9;
+          rightItems.push({
+            h,
+            draw(x, top) {
+              const inner = colW - 16;
+              section.bars.forEach((bar, i) => {
+                const y = top - 12 - i * 14;
+                write(x, y, clipLine(bar.label, 7.5, 92, false), 7.5, "/F1", ink);
+                const trackX = x + 98;
+                const trackW = inner - 146;
+                fillRect(trackX, y - 1, trackW, 7, track);
+                fillRect(trackX, y - 1, Math.max(0, trackW * bar.width / 100), 7, bar.rate ? navy : teal);
+                write(trackX + trackW + 6, y, bar.shown, 7.5, "/F2", ink);
+              });
+              noteLines.forEach((line, i) => write(x, top - 8 - section.bars.length * 14 - i * 9, line, 7, "/F1", muted));
+            }
+          });
+        }
+      }
+      const fullItems = [];
+      const tableW = pageW - margin * 2 - 16;
+      const cols = [168, 42, 64, 72, 50, 54];
+      cols.push(tableW - cols.reduce((sum, n) => sum + n, 0));
+      const headers = ["Role", "Qty", "Cores each", "RAM GB each", "Cores", "RAM GB", "Disk"];
+      function tableRow(cells, header, total) {
+        const diskLines = wrapToWidth(cells[6] || "", 7.5, cols[6] - 8, false);
+        const h = header ? 16 : Math.max(16, 6 + diskLines.length * 9);
+        return {
+          h,
+          draw(x, top) {
+            let cursor = x;
+            if (header) fillRect(x, top - h + 1, tableW, h - 1, teal);
+            if (total) fillRect(x, top - h + 1, tableW, h - 1, track);
+            cells.forEach((cell, i) => {
+              const color = header ? white : navy;
+              const font = header || total ? "/F2" : "/F1";
+              const size = header ? 8 : 7.5;
+              const lines = i === 6 && !header ? diskLines : [clipLine(cell || "", size, cols[i] - 8, font === "/F2")];
+              lines.forEach((line, lineNo) => {
+                const numeric = !header && i > 0 && i < 6;
+                const tx = numeric ? cursor + cols[i] - 6 - textWidth(line, size, font === "/F2") : cursor + 4;
+                write(tx, top - 11 - lineNo * 9, line, size, font, color);
+              });
+              cursor += cols[i];
+            });
+            if (!header) rule(x, top - h + 1, tableW);
+          }
+        };
+      }
+      fullItems.push({ h: 4, draw() {} });
+      fullItems.push(tableRow(headers, true, false));
+      for (const row of model.bom) fullItems.push(tableRow(row, false, false));
+      fullItems.push(tableRow(model.total, false, true));
+      const mathLines = [];
+      for (const paragraph of model.math) {
+        wrapToWidth(paragraph, 8, tableW, false).forEach((line) => mathLines.push(line));
+        mathLines.push("");
+      }
+      function take(items, space) {
+        const placed = [];
+        let used = 0;
+        while (items.length && (placed.length === 0 || used + items[0].h <= space)) {
+          if (placed.length && items[0].keep && items[1] && used + items[0].h + items[1].h > space) break;
+          const item = items.shift();
+          placed.push(item);
+          used += item.h;
+          if (item.h > space) break;
+        }
+        return placed;
+      }
+      function drawColumn(items, x, top, title) {
+        if (!items.length) return;
+        const used = items.reduce((sum, item) => sum + item.h, 0);
+        const cardH = used + 22;
+        fillRect(x, top - cardH, colW, cardH, white);
+        strokeRect(x, top - cardH, colW, cardH, line);
+        fillRect(x, top - 16, colW, 16, navy);
+        write(x + 8, top - 11, title, 9, "/F2", white);
+        let cursor = top - 18;
+        for (const item of items) {
+          item.draw(x + 8, cursor);
+          cursor -= item.h;
+        }
+      }
+      function drawFull(items, top, title) {
+        const used = items.reduce((sum, item) => sum + item.h, 0);
+        const cardH = used + 22;
+        const x = margin;
+        const w = pageW - margin * 2;
+        fillRect(x, top - cardH, w, cardH, white);
+        strokeRect(x, top - cardH, w, cardH, line);
+        fillRect(x, top - 16, w, 16, navy);
+        write(x + 8, top - 11, title, 9, "/F2", white);
+        let cursor = top - 18;
+        for (const item of items) {
+          item.draw(x + 8, cursor);
+          cursor -= item.h;
+        }
+        return top - cardH - 10;
+      }
+      const left = leftItems.slice();
+      const right = rightItems.slice();
+      let first = true;
+      while (left.length || right.length) {
+        cmd = [];
+        fillRect(0, 0, pageW, pageH, bg);
+        paintHeader(!first);
+        let top = pageH - 56;
+        if (first) top = paintStatus(top);
+        const space = top - footer - 22;
+        drawColumn(take(left, space), margin, top, "1. Inputs");
+        drawColumn(take(right, space), margin + colW + gap, top, "2. Results");
+        pages.push(cmd.join("\n"));
+        first = false;
+      }
+      let mathPending = mathLines.length > 0;
+      let bomPending = true;
+      while (bomPending || mathPending) {
+        cmd = [];
+        fillRect(0, 0, pageW, pageH, bg);
+        paintHeader(true);
+        let top = pageH - 56;
+        if (bomPending) {
+          const space = top - footer - 22;
+          const chunk = take(fullItems, space);
+          top = drawFull(chunk, top, "3. Server bill of materials");
+          bomPending = fullItems.length > 0;
+        }
+        if (!bomPending && mathPending) {
+          const lineH = 11;
+          const room = top - footer - 22;
+          const count = Math.max(1, Math.floor(room / lineH));
+          const slice = mathLines.splice(0, count);
+          const items = slice.map((line) => ({
+            h: line ? lineH : 4,
+            draw(x, itemTop) { if (line) write(x, itemTop - 9, line, 8, "/F1", ink); }
+          }));
+          drawFull(items, top, "How the math works");
+          mathPending = mathLines.length > 0;
+        }
+        pages.push(cmd.join("\n"));
+      }
+      const stamped = pages.map((stream, i) => stream + "\n" + muted + " rg\nBT /F1 8 Tf " + margin + " 12 Td (" + pdfEscape("Page " + (i + 1) + " of " + pages.length) + ") Tj ET");
+      const objects = [];
+      const offsets = [0];
+      let body = "%PDF-1.4\n";
+      function add(content) {
+        const n = objects.length + 1;
+        objects.push(content);
+        offsets[n] = body.length;
+        body += n + " 0 obj\n" + content + "\nendobj\n";
+      }
+      const nPages = stamped.length;
+      const contentStart = 5;
+      const pageStart = contentStart + nPages;
+      const kids = stamped.map((_, i) => (pageStart + i) + " 0 R").join(" ");
+      add("<< /Type /Catalog /Pages 2 0 R >>");
+      add("<< /Type /Pages /Count " + nPages + " /Kids [" + kids + "] >>");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+      stamped.forEach((stream) => add("<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream"));
+      stamped.forEach((_, i) => add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents " + (contentStart + i) + " 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>"));
+      const xrefAt = body.length;
+      let xref = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+      for (let i = 1; i <= objects.length; i++) xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+      body += xref + "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefAt + "\n%%EOF";
+      return body;
+    }
+    function xmlEscape(value) {
+      return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function colLetter(index) {
+      return String.fromCharCode(65 + index);
+    }
+    function sheetXml(rows, widths) {
+      const cols = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
+      const body = rows.map((row, ri) => {
+        const cells = row.map((item, ci) => {
+          if (item.value === "" || item.value == null) return "";
+          const ref = colLetter(ci) + (ri + 1);
+          const style = item.style ? ` s="${item.style}"` : "";
+          if (typeof item.value === "number" && Number.isFinite(item.value)) {
+            return `<c r="${ref}"${style}><v>${item.value}</v></c>`;
+          }
+          return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xmlEscape(item.value)}</t></is></c>`;
+        }).join("");
+        return `<row r="${ri + 1}">${cells}</row>`;
+      }).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${body}</sheetData></worksheet>`;
+    }
+    function crc32(bytes) {
+      let c = ~0;
+      for (let i = 0; i < bytes.length; i++) {
+        c ^= bytes[i];
+        for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+      }
+      return (~c) >>> 0;
+    }
+    function u16(view, offset, value) { view.setUint16(offset, value, true); }
+    function u32(view, offset, value) { view.setUint32(offset, value, true); }
+    function zipStore(files) {
+      const encoder = new TextEncoder();
+      const parts = [];
+      const central = [];
+      let offset = 0;
+      for (const file of files) {
+        const name = encoder.encode(file.name);
+        const data = encoder.encode(file.data);
+        const crc = crc32(data);
+        const local = new Uint8Array(30 + name.length);
+        const view = new DataView(local.buffer);
+        u32(view, 0, 0x04034b50);
+        u16(view, 4, 20);
+        u16(view, 8, 0);
+        u32(view, 14, crc);
+        u32(view, 18, data.length);
+        u32(view, 22, data.length);
+        u16(view, 26, name.length);
+        local.set(name, 30);
+        const cent = new Uint8Array(46 + name.length);
+        const cv = new DataView(cent.buffer);
+        u32(cv, 0, 0x02014b50);
+        u16(cv, 4, 20);
+        u16(cv, 6, 20);
+        u32(cv, 16, crc);
+        u32(cv, 20, data.length);
+        u32(cv, 24, data.length);
+        u16(cv, 28, name.length);
+        u32(cv, 42, offset);
+        cent.set(name, 46);
+        parts.push(local, data);
+        central.push(cent);
+        offset += local.length + data.length;
+      }
+      const centralBytes = central.reduce((sum, part) => sum + part.length, 0);
+      const end = new Uint8Array(22);
+      const ev = new DataView(end.buffer);
+      u32(ev, 0, 0x06054b50);
+      u16(ev, 8, files.length);
+      u16(ev, 10, files.length);
+      u32(ev, 12, centralBytes);
+      u32(ev, 16, offset);
+      const blobParts = parts.concat(central, [end]);
+      const total = blobParts.reduce((sum, part) => sum + part.length, 0);
+      const out = new Uint8Array(total);
+      let cursor = 0;
+      for (const part of blobParts) {
+        out.set(part, cursor);
+        cursor += part.length;
+      }
+      return out;
+    }
+    function workbookXml(sheetNames) {
+      const sheets = sheetNames.map((name, i) => `<sheet name="${xmlEscape(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets}</sheets></workbook>`;
+    }
+    function workbookRels(count) {
+      const rows = [];
+      for (let i = 1; i <= count; i++) {
+        rows.push(`<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`);
+      }
+      rows.push(`<Relationship Id="rId${count + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`);
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rows.join("")}</Relationships>`;
+    }
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
+  <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2C4C"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4CC"/></patternFill></fill></fills>
+  <borders count="1"><border/></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+  <cellXfs count="3">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
+  </cellXfs>
+</styleSheet>`;
+    function buildWorkbook(sheets) {
+      const files = [
+        { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>` },
+        { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+        { name: "xl/workbook.xml", data: workbookXml(sheets.map((sheet) => sheet.name)) },
+        { name: "xl/_rels/workbook.xml.rels", data: workbookRels(sheets.length) },
+        { name: "xl/styles.xml", data: stylesXml }
+      ];
+      sheets.forEach((sheet, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(sheet.rows, sheet.widths) }));
+      return zipStore(files);
+    }
+    function str(value, style) { return { value: value, style: style || 0 }; }
+    function head(value) { return str(value, 1); }
+    function yellow(value) { return str(value, 2); }
+    function fieldLabel(el) {
+      const copy = el.closest("label").cloneNode(true);
+      copy.querySelectorAll("input, select, .hint, .tip").forEach((node) => node.remove());
+      return copy.textContent.replace(/\s+/g, " ").trim();
+    }
+    function pageModel() {
+      const inputGroups = [];
+      const inputs = [];
+      let inputGroup = null;
+      for (const el of form.querySelectorAll("h3, label.row, .mode-row")) {
+        if (el.tagName === "H3") {
+          inputGroup = { title: el.textContent.trim(), rows: [] };
+          inputGroups.push(inputGroup);
+          continue;
+        }
+        if (el.classList.contains("mode-row")) {
+          const checked = el.querySelector("input:checked");
+          const row = {
+            label: el.querySelector(".name").textContent.trim(),
+            value: checked ? checked.closest("label").textContent.replace(/\s+/g, " ").trim() : "",
+            unit: "",
+            note: ""
+          };
+          inputGroup.rows.push(row);
+          inputs.push(row);
+          continue;
+        }
+        const field = el.querySelector("input, select");
+        if (!field || !inputGroup) continue;
+        const row = {
+          label: fieldLabel(field),
+          value: field.tagName === "SELECT" ? field.options[field.selectedIndex].text : field.value,
+          unit: el.querySelector(".hint")?.textContent.trim() || "",
+          note: notes[field.name] || ""
+        };
+        inputGroup.rows.push(row);
+        inputs.push(row);
+      }
+      const sections = [];
+      let current = null;
+      for (const el of document.getElementById("results").children) {
+        if (el.tagName === "H3") {
+          current = { title: el.textContent.trim(), rows: [], bars: null, note: "" };
+          sections.push(current);
+        } else if (el.classList.contains("result") && current) {
+          const output = el.querySelector("output");
+          current.rows.push({
+            label: el.querySelector(":scope > span").textContent.trim(),
+            shown: output.textContent.trim(),
+            unit: el.querySelector(".unit")?.textContent.trim() || "",
+            tone: output.classList.contains("yes") ? "yes" : output.classList.contains("no") ? "no" : "value",
+            kind: "value"
+          });
+        } else if (el.classList.contains("bars") && current) {
+          current.bars = [...el.querySelectorAll(".bar-row")].map((bar) => {
+            const spans = bar.querySelectorAll("span");
+            const fill = bar.querySelector(".fill");
+            const shown = spans[spans.length - 1].textContent.trim();
+            current.rows.push({ label: spans[0].textContent.trim(), shown, unit: "GB/day", tone: "value", kind: "bar" });
+            return {
+              label: spans[0].textContent.trim(),
+              shown,
+              width: parseFloat(fill.style.width) || 0,
+              rate: fill.classList.contains("rate")
+            };
+          });
+        } else if (el.classList.contains("chart-note") && current) {
+          current.note = el.textContent.trim();
+        }
+      }
+      const bom = [...document.querySelectorAll("#bom tr")].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+      const total = [...document.querySelectorAll("#bom-total td")].map((td) => td.textContent.trim());
+      const math = [...document.querySelectorAll("details p")].map((p) => p.textContent.trim());
+      const statusEl = document.getElementById("status");
+      return {
+        status: statusEl.textContent.trim(),
+        statusOk: statusEl.classList.contains("ok"),
+        inputs, inputGroups, sections, bom, total, math
+      };
+    }
+    function excelSheets(model) {
+      const inputRows = [[head("Field"), head("Value"), head("Unit"), head("Note")]];
+      inputRows.unshift([str("Snapshot from the browser calculator. Editing these cells does not recalculate the other sheets.")]);
+      inputRows.splice(1, 0, [str("")]);
+      for (const input of model.inputs) {
+        const numeric = /^-?\d+(\.\d+)?$/.test(input.value) ? Number(input.value) : input.value;
+        inputRows.push([str(input.label), yellow(numeric), str(input.unit), str(input.note)]);
+      }
+      const resultRows = [
+        [str("Calculated snapshot. These values do not change if the Inputs sheet is edited.")],
+        [str("")],
+        [head("Section"), head("Result"), head("Value"), head("Unit")],
+        [str("Status"), str(model.status), str(""), str("")]
+      ];
+      for (const section of model.sections) {
+        for (const row of section.rows) resultRows.push([str(section.title), str(row.label), str(row.shown), str(row.unit)]);
+      }
+      const bomRows = [[head("Role"), head("Qty"), head("Cores each"), head("RAM GB each"), head("Cores"), head("RAM GB"), head("Disk")]];
+      for (const row of model.bom.concat([model.total])) bomRows.push(row.map((value) => str(value)));
+      return [
+        { name: "Inputs", widths: [48, 16, 28, 78], rows: inputRows },
+        { name: "Results", widths: [28, 62, 22, 16], rows: resultRows },
+        { name: "Bill of materials", widths: [42, 12, 14, 16, 12, 12, 78], rows: bomRows }
+      ];
+    }
+    function fileStamp() {
+      const now = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate());
+    }
+    function saveBlob(blob, name) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+    }
+    const form = document.getElementById("calc");
+    const defaults = new FormData(form);
+    function structureRows() {
+      for (const label of form.querySelectorAll("label.row")) {
+        const name = document.createElement("span");
+        name.className = "name";
+        const text = [];
+        [...label.childNodes].forEach((node) => {
+          if (node.nodeType === Node.TEXT_NODE) {
+            text.push(node.textContent);
+            node.remove();
+          }
+        });
+        name.textContent = text.join(" ").replace(/\s+/g, " ").trim();
+        label.insertBefore(name, label.firstChild);
+      }
+    }
+    function attachNotes() {
+      for (const el of form.querySelectorAll("input, select")) {
+        const note = notes[el.name];
+        if (!note) continue;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tip";
+        btn.textContent = "i";
+        btn.setAttribute("aria-label", note);
+        btn.dataset.tip = note;
+        el.before(btn);
+      }
+    }
+    function refresh() { render(calculate(readForm(form))); }
+    form.addEventListener("input", refresh);
+    document.getElementById("reset").addEventListener("click", () => {
+      for (const [key, value] of defaults.entries()) form.elements[key].value = value;
+      refresh();
+    });
+    document.getElementById("pdf").addEventListener("click", () => {
+      const pdf = buildReportPdf(pageModel());
+      saveBlob(new Blob([pdf], { type: "application/pdf" }), "Splunk-ES-Sizing-Multi-site-" + fileStamp() + ".pdf");
+    });
+    document.getElementById("xlsx").addEventListener("click", () => {
+      const bytes = buildWorkbook(excelSheets(pageModel()));
+      saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-Multi-site-" + fileStamp() + ".xlsx");
+    });
+    structureRows();
+    attachNotes();
+    refresh();
+  </script>
+</body>
+</html>
