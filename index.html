@@ -549,60 +549,315 @@
     };
     function pdfSafe(text) {
       return String(text).replace(/[^\x20-\x7E]/g, (ch) => ({
-        "\u2014": "-", "\u2013": "-", "\u00d7": "x", "\u2019": "'", "\u201c": '"', "\u201d": '"'
-      }[ch] || ""));
+        "\u2014": "-", "\u2013": "-", "\u00d7": "x", "\u00f7": "/", "\u2212": "-",
+        "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"'
+      }[ch] || " "));
     }
     function pdfEscape(text) {
       return pdfSafe(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
     }
-    function wrapPdf(text, width) {
+    const helveticaWidths = {
+      " ": 278, "!": 278, '"': 355, "#": 556, "$": 556, "%": 889, "&": 667, "'": 191,
+      "(": 333, ")": 333, "*": 389, "+": 584, ",": 278, "-": 333, ".": 278, "/": 278,
+      "0": 556, "1": 556, "2": 556, "3": 556, "4": 556, "5": 556, "6": 556, "7": 556, "8": 556, "9": 556,
+      ":": 278, ";": 278, "<": 584, "=": 584, ">": 584, "?": 556, "@": 1015,
+      A: 667, B: 667, C: 722, D: 722, E: 667, F: 611, G: 778, H: 722, I: 278, J: 500, K: 667, L: 556, M: 833,
+      N: 722, O: 778, P: 667, Q: 778, R: 722, S: 667, T: 611, U: 722, V: 667, W: 944, X: 667, Y: 667, Z: 611,
+      "[": 278, "\\": 278, "]": 278, "^": 469, _: 556, "`": 333,
+      a: 556, b: 556, c: 500, d: 556, e: 556, f: 278, g: 556, h: 556, i: 222, j: 222, k: 500, l: 222, m: 833,
+      n: 556, o: 556, p: 556, q: 556, r: 333, s: 500, t: 278, u: 556, v: 500, w: 722, x: 500, y: 500, z: 500,
+      "{": 334, "|": 260, "}": 334, "~": 584
+    };
+    function textWidth(text, size, bold) {
       const clean = pdfSafe(text);
-      const lines = [];
-      let rest = clean;
-      while (rest.length > width) {
-        let cut = rest.lastIndexOf(" ", width);
-        if (cut < 16) cut = width;
-        lines.push(rest.slice(0, cut));
-        rest = rest.slice(cut).replace(/^\s+/, "");
-      }
-      lines.push(rest);
-      return lines;
+      let units = 0;
+      for (const ch of clean) units += helveticaWidths[ch] || 520;
+      return units / 1000 * size * (bold ? 1.06 : 1);
     }
-    function buildPdf(blocks) {
-      const pageW = 595;
-      const pageH = 842;
-      const margin = 46;
+    function wrapToWidth(text, size, maxWidth, bold) {
+      const words = pdfSafe(text).split(/\s+/).filter(Boolean);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const next = current ? current + " " + word : word;
+        if (current && textWidth(next, size, bold) > maxWidth) {
+          lines.push(current);
+          current = word;
+        } else current = next;
+      }
+      if (current) lines.push(current);
+      return lines.length ? lines : [""];
+    }
+    function clipLine(text, size, maxWidth, bold) {
+      const clean = pdfSafe(text);
+      if (textWidth(clean, size, bold) <= maxWidth) return clean;
+      let kept = clean;
+      while (kept.length > 1 && textWidth(kept + "...", size, bold) > maxWidth) kept = kept.slice(0, -1);
+      return kept + "...";
+    }
+    function pdfNum(value) {
+      return (Math.round(value * 100) / 100).toString();
+    }
+    function buildReportPdf(model) {
+      const pageW = 842;
+      const pageH = 595;
+      const margin = 22;
+      const footer = 24;
+      const gap = 10;
+      const colW = (pageW - margin * 2 - gap) / 2;
+      const navy = "0.059 0.173 0.298";
+      const teal = "0.055 0.431 0.431";
+      const ink = "0.122 0.161 0.216";
+      const muted = "0.361 0.420 0.478";
+      const line = "0.835 0.867 0.902";
+      const hairline = "0.933 0.949 0.965";
+      const yellow = "1 0.957 0.800";
+      const yellowInk = "0.114 0.306 0.537";
+      const out = "0.906 0.957 0.953";
+      const green = "0.898 0.965 0.933";
+      const amber = "1 0.957 0.878";
+      const bg = "0.957 0.969 0.980";
+      const track = "0.910 0.933 0.957";
+      const white = "1 1 1";
       const pages = [];
-      let commands = [];
-      let y = 0;
-      function startPage() {
-        if (commands.length) pages.push(commands.join("\n"));
-        commands = [];
-        commands.push("0.059 0.173 0.298 rg");
-        commands.push(`0 ${pageH - 36} ${pageW} 36 re f`);
-        commands.push("1 1 1 rg");
-        commands.push(`BT /F2 12 Tf ${margin} ${pageH - 24} Td (${pdfEscape("Splunk sizing calculator")}) Tj ET`);
-        y = pageH - 58;
+      let cmd = [];
+      function fillRect(x, y, w, h, color) {
+        cmd.push(color + " rg");
+        cmd.push(pdfNum(x) + " " + pdfNum(y) + " " + pdfNum(w) + " " + pdfNum(h) + " re f");
       }
-      function ensure(h) {
-        if (y - h < margin) startPage();
+      function strokeRect(x, y, w, h, color) {
+        cmd.push(color + " RG");
+        cmd.push("0.8 w");
+        cmd.push(pdfNum(x) + " " + pdfNum(y) + " " + pdfNum(w) + " " + pdfNum(h) + " re S");
       }
-      function draw(text, size, font, color) {
-        ensure(size + 5);
-        commands.push(color || "0.122 0.161 0.216 rg");
-        commands.push(`BT ${font || "/F1"} ${size} Tf ${margin} ${y - size} Td (${pdfEscape(text)}) Tj ET`);
-        y -= size + 5;
+      function write(x, y, text, size, font, color) {
+        cmd.push(color + " rg");
+        cmd.push("BT " + font + " " + size + " Tf " + pdfNum(x) + " " + pdfNum(y) + " Td (" + pdfEscape(text) + ") Tj ET");
       }
-      startPage();
-      for (const block of blocks) {
-        const size = block.size || 10;
-        const width = block.width || 96;
-        const lines = wrapPdf(block.text, width);
-        for (const line of lines) draw(line, size, block.font, block.color);
-        if (block.gap) y -= block.gap;
+      function rule(x, y, w) {
+        cmd.push(hairline + " RG");
+        cmd.push("0.7 w");
+        cmd.push(pdfNum(x) + " " + pdfNum(y) + " m " + pdfNum(x + w) + " " + pdfNum(y) + " l S");
       }
-      if (commands.length) pages.push(commands.join("\n"));
-      const stamped = pages.map((stream, i) => stream + `\n0.36 0.42 0.48 rg\nBT /F1 9 Tf ${margin} 28 Td (${pdfEscape("Page " + (i + 1) + " of " + pages.length)}) Tj ET`);
+      function paintHeader(continued) {
+        fillRect(0, pageH - 46, pageW, 46, navy);
+        write(margin, pageH - 22, "Splunk sizing calculator", 15, "/F2", white);
+        const subtitle = continued
+          ? "Enterprise 10.5 with Enterprise Security 8.8"
+          : "Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Defaults match the 1,000 GB/day recommendation.";
+        write(margin, pageH - 36, clipLine(subtitle, 8, pageW - margin * 2, false), 8, "/F1", "0.839 0.886 0.925");
+      }
+      function paintStatus(top) {
+        fillRect(margin, top - 20, pageW - margin * 2, 20, model.statusOk ? green : amber);
+        write(margin + 8, top - 14, model.status, 9, "/F2", navy);
+        return top - 28;
+      }
+      function fieldItem(row, kind) {
+        const inner = colW - 16;
+        const valueSize = 8;
+        const shown = row.shown || row.value || "";
+        const unitW = row.unit ? textWidth(row.unit, 6.5, false) + 8 : 0;
+        const natural = textWidth(shown, valueSize, true) + 12;
+        const stacked = natural > 150;
+        const pillW = Math.min(150, Math.max(46, natural));
+        const labelMax = Math.max(80, stacked ? inner : inner - pillW - unitW - 8);
+        const wrappedLabel = wrapToWidth(row.label, 8, labelMax, false);
+        const labelLines = wrappedLabel.slice(0, 2);
+        if (wrappedLabel.length > 2) labelLines[1] = clipLine(wrappedLabel.slice(1).join(" "), 8, labelMax, false);
+        const valueLines = stacked ? wrapToWidth(shown, valueSize, inner - 8, true).slice(0, 2) : [shown];
+        const h = Math.max(15, 5 + labelLines.length * 9 + (stacked ? 4 + valueLines.length * 10 : 0));
+        return {
+          h,
+          draw(x, top) {
+            const labelBottom = top - 3 - labelLines.length * 9;
+            labelLines.forEach((line, i) => write(x, top - 11 - i * 9, line, 8, "/F1", ink));
+            const tone = row.tone || (kind === "input" ? "input" : "value");
+            const fill = tone === "input" ? yellow : tone === "yes" ? green : tone === "no" ? amber : out;
+            const color = tone === "input" ? yellowInk : navy;
+            if (!stacked) {
+              const pillX = x + inner - unitW - pillW;
+              const pillY = top - 13;
+              fillRect(pillX, pillY, pillW, 11, fill);
+              write(pillX + Math.max(4, (pillW - textWidth(shown, valueSize, true)) / 2), pillY + 2.5, shown, valueSize, "/F2", color);
+              if (row.unit) write(x + inner - textWidth(row.unit, 6.5, false), pillY + 2.5, row.unit, 6.5, "/F1", muted);
+            } else {
+              valueLines.forEach((line, i) => {
+                const y = labelBottom - 12 - i * 10;
+                const w = Math.min(inner, textWidth(line, valueSize, true) + 12);
+                fillRect(x, y, w, 11, fill);
+                write(x + 6, y + 2.5, line, valueSize, "/F2", color);
+              });
+            }
+            rule(x, top - h + 1, inner);
+          }
+        };
+      }
+      function subheadItem(title) {
+        return {
+          h: 16,
+          keep: true,
+          draw(x, top) {
+            write(x, top - 12, title, 8, "/F2", teal);
+          }
+        };
+      }
+      const leftItems = [];
+      for (const group of model.inputGroups) {
+        leftItems.push(subheadItem(group.title));
+        for (const row of group.rows) leftItems.push(fieldItem({ label: row.label, shown: row.value, unit: row.unit, tone: "input" }, "input"));
+      }
+      const rightItems = [];
+      for (const section of model.sections) {
+        rightItems.push(subheadItem(section.title));
+        for (const row of section.rows) {
+          if (row.kind === "bar") continue;
+          rightItems.push(fieldItem(row, "result"));
+        }
+        if (section.bars) {
+          const noteLines = section.note ? wrapToWidth(section.note, 7, colW - 16, false) : [];
+          const h = 4 + section.bars.length * 14 + noteLines.length * 9;
+          rightItems.push({
+            h,
+            draw(x, top) {
+              const inner = colW - 16;
+              section.bars.forEach((bar, i) => {
+                const y = top - 12 - i * 14;
+                write(x, y, clipLine(bar.label, 7.5, 92, false), 7.5, "/F1", ink);
+                const trackX = x + 98;
+                const trackW = inner - 146;
+                fillRect(trackX, y - 1, trackW, 7, track);
+                fillRect(trackX, y - 1, Math.max(0, trackW * bar.width / 100), 7, bar.rate ? navy : teal);
+                write(trackX + trackW + 6, y, bar.shown, 7.5, "/F2", ink);
+              });
+              noteLines.forEach((line, i) => write(x, top - 8 - section.bars.length * 14 - i * 9, line, 7, "/F1", muted));
+            }
+          });
+        }
+      }
+      const fullItems = [];
+      const tableW = pageW - margin * 2 - 16;
+      const cols = [168, 42, 64, 72, 50, 54];
+      cols.push(tableW - cols.reduce((sum, n) => sum + n, 0));
+      const headers = ["Role", "Qty", "Cores each", "RAM GB each", "Cores", "RAM GB", "Disk"];
+      function tableRow(cells, header, total) {
+        const diskLines = wrapToWidth(cells[6] || "", 7.5, cols[6] - 8, false);
+        const h = header ? 16 : Math.max(16, 6 + diskLines.length * 9);
+        return {
+          h,
+          draw(x, top) {
+            let cursor = x;
+            if (header) fillRect(x, top - h + 1, tableW, h - 1, teal);
+            if (total) fillRect(x, top - h + 1, tableW, h - 1, track);
+            cells.forEach((cell, i) => {
+              const color = header ? white : navy;
+              const font = header || total ? "/F2" : "/F1";
+              const size = header ? 8 : 7.5;
+              const lines = i === 6 && !header ? diskLines : [clipLine(cell || "", size, cols[i] - 8, font === "/F2")];
+              lines.forEach((line, lineNo) => {
+                const numeric = !header && i > 0 && i < 6;
+                const tx = numeric ? cursor + cols[i] - 6 - textWidth(line, size, font === "/F2") : cursor + 4;
+                write(tx, top - 11 - lineNo * 9, line, size, font, color);
+              });
+              cursor += cols[i];
+            });
+            if (!header) rule(x, top - h + 1, tableW);
+          }
+        };
+      }
+      fullItems.push({ h: 4, draw() {} });
+      fullItems.push(tableRow(headers, true, false));
+      for (const row of model.bom) fullItems.push(tableRow(row, false, false));
+      fullItems.push(tableRow(model.total, false, true));
+      const mathLines = [];
+      for (const paragraph of model.math) {
+        wrapToWidth(paragraph, 8, tableW, false).forEach((line) => mathLines.push(line));
+        mathLines.push("");
+      }
+      function take(items, space) {
+        const placed = [];
+        let used = 0;
+        while (items.length && (placed.length === 0 || used + items[0].h <= space)) {
+          if (placed.length && items[0].keep && items[1] && used + items[0].h + items[1].h > space) break;
+          const item = items.shift();
+          placed.push(item);
+          used += item.h;
+          if (item.h > space) break;
+        }
+        return placed;
+      }
+      function drawColumn(items, x, top, title) {
+        if (!items.length) return;
+        const used = items.reduce((sum, item) => sum + item.h, 0);
+        const cardH = used + 22;
+        fillRect(x, top - cardH, colW, cardH, white);
+        strokeRect(x, top - cardH, colW, cardH, line);
+        fillRect(x, top - 16, colW, 16, navy);
+        write(x + 8, top - 11, title, 9, "/F2", white);
+        let cursor = top - 18;
+        for (const item of items) {
+          item.draw(x + 8, cursor);
+          cursor -= item.h;
+        }
+      }
+      function drawFull(items, top, title) {
+        const used = items.reduce((sum, item) => sum + item.h, 0);
+        const cardH = used + 22;
+        const x = margin;
+        const w = pageW - margin * 2;
+        fillRect(x, top - cardH, w, cardH, white);
+        strokeRect(x, top - cardH, w, cardH, line);
+        fillRect(x, top - 16, w, 16, navy);
+        write(x + 8, top - 11, title, 9, "/F2", white);
+        let cursor = top - 18;
+        for (const item of items) {
+          item.draw(x + 8, cursor);
+          cursor -= item.h;
+        }
+        return top - cardH - 10;
+      }
+      const left = leftItems.slice();
+      const right = rightItems.slice();
+      let first = true;
+      while (left.length || right.length) {
+        cmd = [];
+        fillRect(0, 0, pageW, pageH, bg);
+        paintHeader(!first);
+        let top = pageH - 56;
+        if (first) top = paintStatus(top);
+        const space = top - footer - 22;
+        drawColumn(take(left, space), margin, top, "1. Inputs");
+        drawColumn(take(right, space), margin + colW + gap, top, "2. Results");
+        pages.push(cmd.join("\n"));
+        first = false;
+      }
+      let mathPending = mathLines.length > 0;
+      let bomPending = true;
+      while (bomPending || mathPending) {
+        cmd = [];
+        fillRect(0, 0, pageW, pageH, bg);
+        paintHeader(true);
+        let top = pageH - 56;
+        if (bomPending) {
+          const space = top - footer - 22;
+          const chunk = take(fullItems, space);
+          top = drawFull(chunk, top, "3. Server bill of materials");
+          bomPending = fullItems.length > 0;
+        }
+        if (!bomPending && mathPending) {
+          const lineH = 11;
+          const room = top - footer - 22;
+          const count = Math.max(1, Math.floor(room / lineH));
+          const slice = mathLines.splice(0, count);
+          const items = slice.map((line) => ({
+            h: line ? lineH : 4,
+            draw(x, itemTop) { if (line) write(x, itemTop - 9, line, 8, "/F1", ink); }
+          }));
+          drawFull(items, top, "How the math works");
+          mathPending = mathLines.length > 0;
+        }
+        pages.push(cmd.join("\n"));
+      }
+      const stamped = pages.map((stream, i) => stream + "\n" + muted + " rg\nBT /F1 8 Tf " + margin + " 12 Td (" + pdfEscape("Page " + (i + 1) + " of " + pages.length) + ") Tj ET");
       const objects = [];
       const offsets = [0];
       let body = "%PDF-1.4\n";
@@ -611,7 +866,6 @@
         objects.push(content);
         offsets[n] = body.length;
         body += n + " 0 obj\n" + content + "\nendobj\n";
-        return n;
       }
       const nPages = stamped.length;
       const contentStart = 5;
@@ -621,15 +875,10 @@
       add("<< /Type /Pages /Count " + nPages + " /Kids [" + kids + "] >>");
       add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
       add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
-      stamped.forEach((stream) => {
-        add("<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream");
-      });
-      stamped.forEach((_, i) => {
-        add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents " + (contentStart + i) + " 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>");
-      });
+      stamped.forEach((stream) => add("<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream"));
+      stamped.forEach((_, i) => add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents " + (contentStart + i) + " 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>"));
       const xrefAt = body.length;
-      let xref = "xref\n0 " + (objects.length + 1) + "\n";
-      xref += "0000000000 65535 f \n";
+      let xref = "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
       for (let i = 1; i <= objects.length; i++) xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
       body += xref + "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefAt + "\n%%EOF";
       return body;
@@ -763,61 +1012,67 @@
       return copy.textContent.replace(/\s+/g, " ").trim();
     }
     function pageModel() {
-      const inputs = [...form.querySelectorAll("input, select")].map((el) => ({
-        label: fieldLabel(el),
-        value: el.tagName === "SELECT" ? el.options[el.selectedIndex].text : el.value,
-        unit: el.closest("label").querySelector(".hint")?.textContent.trim() || "",
-        note: notes[el.name] || ""
-      }));
+      const inputGroups = [];
+      const inputs = [];
+      let inputGroup = null;
+      for (const el of form.querySelectorAll("h3, label.row")) {
+        if (el.tagName === "H3") {
+          inputGroup = { title: el.textContent.trim(), rows: [] };
+          inputGroups.push(inputGroup);
+          continue;
+        }
+        const field = el.querySelector("input, select");
+        if (!field || !inputGroup) continue;
+        const row = {
+          label: fieldLabel(field),
+          value: field.tagName === "SELECT" ? field.options[field.selectedIndex].text : field.value,
+          unit: el.querySelector(".hint")?.textContent.trim() || "",
+          note: notes[field.name] || ""
+        };
+        inputGroup.rows.push(row);
+        inputs.push(row);
+      }
       const sections = [];
       let current = null;
       for (const el of document.getElementById("results").children) {
         if (el.tagName === "H3") {
-          current = { title: el.textContent.trim(), rows: [] };
+          current = { title: el.textContent.trim(), rows: [], bars: null, note: "" };
           sections.push(current);
         } else if (el.classList.contains("result") && current) {
+          const output = el.querySelector("output");
           current.rows.push({
             label: el.querySelector(":scope > span").textContent.trim(),
-            shown: el.querySelector("output").textContent.trim(),
-            unit: el.querySelector(".unit")?.textContent.trim() || ""
+            shown: output.textContent.trim(),
+            unit: el.querySelector(".unit")?.textContent.trim() || "",
+            tone: output.classList.contains("yes") ? "yes" : output.classList.contains("no") ? "no" : "value",
+            kind: "value"
           });
         } else if (el.classList.contains("bars") && current) {
-          for (const bar of el.querySelectorAll(".bar-row")) {
+          current.bars = [...el.querySelectorAll(".bar-row")].map((bar) => {
             const spans = bar.querySelectorAll("span");
-            current.rows.push({ label: spans[0].textContent.trim(), shown: spans[spans.length - 1].textContent.trim(), unit: "GB/day" });
-          }
+            const fill = bar.querySelector(".fill");
+            const shown = spans[spans.length - 1].textContent.trim();
+            current.rows.push({ label: spans[0].textContent.trim(), shown, unit: "GB/day", tone: "value", kind: "bar" });
+            return {
+              label: spans[0].textContent.trim(),
+              shown,
+              width: parseFloat(fill.style.width) || 0,
+              rate: fill.classList.contains("rate")
+            };
+          });
+        } else if (el.classList.contains("chart-note") && current) {
+          current.note = el.textContent.trim();
         }
       }
       const bom = [...document.querySelectorAll("#bom tr")].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
       const total = [...document.querySelectorAll("#bom-total td")].map((td) => td.textContent.trim());
       const math = [...document.querySelectorAll("details p")].map((p) => p.textContent.trim());
-      return { status: document.getElementById("status").textContent.trim(), inputs, sections, bom, total, math };
-    }
-    function pdfBlocks(model) {
-      const blocks = [
-        { text: model.status, size: 12, font: "/F2", color: "0.059 0.173 0.298 rg", gap: 6 },
-        { text: "Snapshot of the browser calculator. Enterprise 10.5 with Enterprise Security 8.8.", size: 10, color: "0.36 0.42 0.48 rg", gap: 8 },
-        { text: "1. Inputs", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 }
-      ];
-      for (const input of model.inputs) {
-        blocks.push({ text: input.label + ":  " + input.value + (input.unit ? " " + input.unit : ""), size: 10 });
-        if (input.note) blocks.push({ text: input.note, size: 8, color: "0.36 0.42 0.48 rg", width: 108 });
-      }
-      blocks.push({ text: "2. Results", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 });
-      for (const section of model.sections) {
-        blocks.push({ text: section.title, size: 11, font: "/F2", gap: 1 });
-        for (const row of section.rows) {
-          blocks.push({ text: row.label + ":  " + row.shown + (row.unit ? " " + row.unit : ""), size: 10, width: 100 });
-        }
-      }
-      blocks.push({ text: "3. Server bill of materials", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 });
-      const headers = ["Role", "Qty", "Cores each", "RAM GB each", "Cores", "RAM GB", "Disk"];
-      for (const row of model.bom.concat([model.total])) {
-        blocks.push({ text: headers.map((header, i) => header + " " + (row[i] || "-")).join("   |   "), size: 8, width: 110 });
-      }
-      blocks.push({ text: "How the math works", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 });
-      for (const paragraph of model.math) blocks.push({ text: paragraph, size: 9, width: 100, gap: 3 });
-      return blocks;
+      const statusEl = document.getElementById("status");
+      return {
+        status: statusEl.textContent.trim(),
+        statusOk: statusEl.classList.contains("ok"),
+        inputs, inputGroups, sections, bom, total, math
+      };
     }
     function excelSheets(model) {
       const inputRows = [[head("Field"), head("Value"), head("Unit"), head("Note")]];
@@ -886,7 +1141,7 @@
       refresh();
     });
     document.getElementById("pdf").addEventListener("click", () => {
-      const pdf = buildPdf(pdfBlocks(pageModel()));
+      const pdf = buildReportPdf(pageModel());
       saveBlob(new Blob([pdf], { type: "application/pdf" }), "Splunk-ES-Sizing-" + fileStamp() + ".pdf");
     });
     document.getElementById("xlsx").addEventListener("click", () => {
