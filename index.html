@@ -176,7 +176,7 @@
       text-align: left;
       white-space: normal;
     }
-    button.tip:hover::after, button.tip:focus::after, button.tip.open::after { display: block; }
+    button.tip:hover::after { display: block; }
     @media print {
       body { background: #fff; }
       .actions, .export-note, button.tip { display: none; }
@@ -190,7 +190,7 @@
 <body>
   <header>
     <h1>Splunk sizing calculator</h1>
-    <p>Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Hover a yellow field, or the i beside it, for the note from the workbook. Defaults match the 1,000 GB/day recommendation.</p>
+    <p>Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Hover the i beside a yellow field for the note from the workbook. Defaults match the 1,000 GB/day recommendation.</p>
   </header>
   <main>
     <div id="status" class="status ok" role="status"></div>
@@ -1142,7 +1142,6 @@
       for (const el of form.querySelectorAll("input, select")) {
         const note = notes[el.name];
         if (!note) continue;
-        el.title = note;
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "tip";
@@ -1154,13 +1153,6 @@
     }
     function refresh() { render(calculate(readForm(form))); }
     form.addEventListener("input", refresh);
-    document.addEventListener("click", (event) => {
-      const tip = event.target.closest(".tip");
-      document.querySelectorAll(".tip.open").forEach((el) => { if (el !== tip) el.classList.remove("open"); });
-      if (!tip) return;
-      event.preventDefault();
-      tip.classList.toggle("open");
-    });
     document.getElementById("reset").addEventListener("click", () => {
       for (const [key, value] of defaults.entries()) form.elements[key].value = value;
       refresh();
