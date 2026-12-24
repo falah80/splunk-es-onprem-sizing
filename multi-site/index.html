@@ -799,39 +799,33 @@
       function fieldItem(row, kind) {
         const inner = colW - 16;
         const valueSize = 8;
+        const unitSize = 6.5;
         const shown = row.shown || row.value || "";
-        const unitW = row.unit ? textWidth(row.unit, 6.5, false) + 8 : 0;
-        const natural = textWidth(shown, valueSize, true) + 12;
-        const stacked = natural > 150;
-        const pillW = Math.min(150, Math.max(46, natural));
-        const labelMax = Math.max(80, stacked ? inner : inner - pillW - unitW - 8);
+        const pillW = 70;
+        const unitCol = 100;
+        const valueX = inner - unitCol - pillW;
+        const wide = textWidth(shown, valueSize, true) + 10 > pillW;
+        const boxW = wide ? pillW + unitCol : pillW;
+        const fitted = clipLine(shown, valueSize, boxW - 8, true);
+        const unitText = !wide && row.unit ? clipLine(row.unit, unitSize, unitCol - 4, false) : "";
+        const labelMax = Math.max(72, valueX - 6);
         const wrappedLabel = wrapToWidth(row.label, 8, labelMax, false);
         const labelLines = wrappedLabel.slice(0, 2);
         if (wrappedLabel.length > 2) labelLines[1] = clipLine(wrappedLabel.slice(1).join(" "), 8, labelMax, false);
-        const valueLines = stacked ? wrapToWidth(shown, valueSize, inner - 8, true).slice(0, 2) : [shown];
-        const h = Math.max(15, 5 + labelLines.length * 9 + (stacked ? 4 + valueLines.length * 10 : 0));
+        const h = Math.max(15, 5 + labelLines.length * 9);
         return {
           h,
           draw(x, top) {
-            const labelBottom = top - 3 - labelLines.length * 9;
             labelLines.forEach((line, i) => write(x, top - 11 - i * 9, line, 8, "/F1", ink));
             const tone = row.tone || (kind === "input" ? "input" : "value");
             const fill = tone === "input" ? yellow : tone === "yes" ? green : tone === "no" ? amber : out;
             const color = tone === "input" ? yellowInk : navy;
-            if (!stacked) {
-              const pillX = x + inner - unitW - pillW;
-              const pillY = top - 13;
-              fillRect(pillX, pillY, pillW, 11, fill);
-              write(pillX + Math.max(4, (pillW - textWidth(shown, valueSize, true)) / 2), pillY + 2.5, shown, valueSize, "/F2", color);
-              if (row.unit) write(x + inner - textWidth(row.unit, 6.5, false), pillY + 2.5, row.unit, 6.5, "/F1", muted);
-            } else {
-              valueLines.forEach((line, i) => {
-                const y = labelBottom - 12 - i * 10;
-                const w = Math.min(inner, textWidth(line, valueSize, true) + 12);
-                fillRect(x, y, w, 11, fill);
-                write(x + 6, y + 2.5, line, valueSize, "/F2", color);
-              });
-            }
+            const pillX = x + valueX;
+            const pillY = top - 13;
+            fillRect(pillX, pillY, boxW, 11, fill);
+            const textW = textWidth(fitted, valueSize, true);
+            write(pillX + Math.max(3, (boxW - textW) / 2), pillY + 2.5, fitted, valueSize, "/F2", color);
+            if (unitText) write(x + valueX + pillW + 6, pillY + 2.5, unitText, unitSize, "/F1", muted);
             rule(x, top - h + 1, inner);
           }
         };
@@ -1038,21 +1032,42 @@
     function colLetter(index) {
       return String.fromCharCode(65 + index);
     }
-    function sheetXml(rows, widths) {
+    function sheetXml(sheet) {
+      const rows = sheet.rows;
+      const widths = sheet.widths;
       const cols = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
+      const mergedWidth = widths.reduce((sum, width) => sum + width, 0);
       const body = rows.map((row, ri) => {
+        const rowNumber = ri + 1;
+        const span = (sheet.merges || []).some((ref) => ref.startsWith("A" + rowNumber + ":")) ? mergedWidth : 0;
+        let lines = 1;
         const cells = row.map((item, ci) => {
-          if (item.value === "" || item.value == null) return "";
-          const ref = colLetter(ci) + (ri + 1);
+          if (!item || item.value === "" || item.value == null) return "";
+          const ref = colLetter(ci) + rowNumber;
           const style = item.style ? ` s="${item.style}"` : "";
+          if (item.wrap) {
+            const width = Math.max(8, span || widths[ci] || 10);
+            const text = String(item.value);
+            const wrapped = text.split(/\n/).reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / (width * 0.9))), 0);
+            lines = Math.max(lines, wrapped);
+          }
           if (typeof item.value === "number" && Number.isFinite(item.value)) {
             return `<c r="${ref}"${style}><v>${item.value}</v></c>`;
           }
           return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xmlEscape(item.value)}</t></is></c>`;
         }).join("");
-        return `<row r="${ri + 1}">${cells}</row>`;
+        const ht = lines > 1 ? ` ht="${Math.min(90, 15 * lines)}" customHeight="1"` : "";
+        return `<row r="${rowNumber}"${ht}>${cells}</row>`;
       }).join("");
-      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${body}</sheetData></worksheet>`;
+      const dimension = `A1:${colLetter(widths.length - 1)}${rows.length}`;
+      const split = sheet.freeze || 0;
+      const view = split
+        ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${split}" topLeftCell="A${split + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+        : `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`;
+      const merges = (sheet.merges || []).length
+        ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((ref) => `<mergeCell ref="${ref}"/>`).join("")}</mergeCells>`
+        : "";
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="${dimension}"/>${view}<cols>${cols}</cols><sheetData>${body}</sheetData>${merges}</worksheet>`;
     }
     function crc32(bytes) {
       let c = ~0;
@@ -1075,9 +1090,14 @@
         const crc = crc32(data);
         const local = new Uint8Array(30 + name.length);
         const view = new DataView(local.buffer);
+        const clock = new Date();
+        const dosTime = (clock.getHours() << 11) | (clock.getMinutes() << 5) | Math.floor(clock.getSeconds() / 2);
+        const dosDate = ((Math.max(1980, clock.getFullYear()) - 1980) << 9) | ((clock.getMonth() + 1) << 5) | clock.getDate();
         u32(view, 0, 0x04034b50);
         u16(view, 4, 20);
         u16(view, 8, 0);
+        u16(view, 10, dosTime);
+        u16(view, 12, dosDate);
         u32(view, 14, crc);
         u32(view, 18, data.length);
         u32(view, 22, data.length);
@@ -1088,6 +1108,9 @@
         u32(cv, 0, 0x02014b50);
         u16(cv, 4, 20);
         u16(cv, 6, 20);
+        u16(cv, 10, 0);
+        u16(cv, 12, dosTime);
+        u16(cv, 14, dosDate);
         u32(cv, 16, crc);
         u32(cv, 20, data.length);
         u32(cv, 24, data.length);
@@ -1118,7 +1141,7 @@
     }
     function workbookXml(sheetNames) {
       const sheets = sheetNames.map((name, i) => `<sheet name="${xmlEscape(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("");
-      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets}</sheets></workbook>`;
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${sheets}</sheets></workbook>`;
     }
     function workbookRels(count) {
       const rows = [];
@@ -1130,16 +1153,28 @@
     }
     const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-  <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
-  <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2C4C"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4CC"/></patternFill></fill></fills>
-  <borders count="1"><border/></borders>
+  <fonts count="3">
+    <font><sz val="11"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>
+    <font><b/><sz val="11"/><color rgb="FF1D4E89"/><name val="Calibri"/><family val="2"/></font>
+  </fonts>
+  <fills count="4">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0F2C4C"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFF4CC"/><bgColor indexed="64"/></patternFill></fill>
+  </fills>
+  <borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-  <cellXfs count="3">
-    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
-    <xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
+  <cellXfs count="4">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="center"/></xf>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
   </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+  <dxfs count="0"/>
+  <tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>
 </styleSheet>`;
     function buildWorkbook(sheets) {
       const files = [
@@ -1149,12 +1184,18 @@
         { name: "xl/_rels/workbook.xml.rels", data: workbookRels(sheets.length) },
         { name: "xl/styles.xml", data: stylesXml }
       ];
-      sheets.forEach((sheet, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(sheet.rows, sheet.widths) }));
+      sheets.forEach((sheet, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(sheet) }));
       return zipStore(files);
     }
     function str(value, style) { return { value: value, style: style || 0 }; }
     function head(value) { return str(value, 1); }
-    function yellow(value) { return str(value, 2); }
+    function yellow(value) { return Object.assign(str(value, 2), { wrap: typeof value === "string" && value.length > 24 }); }
+    function wrapped(value) { return { value: value, style: 3, wrap: true }; }
+    function plainNumber(value) {
+      const text = value == null ? "" : String(value).trim();
+      if (/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(text) || /^-?\d+(\.\d+)?$/.test(text)) return Number(text.replace(/,/g, ""));
+      return value == null ? "" : value;
+    }
     function fieldLabel(el) {
       const copy = el.closest("label").cloneNode(true);
       copy.querySelectorAll("input, select, .hint, .tip").forEach((node) => node.remove());
@@ -1238,27 +1279,29 @@
     function excelSheets(model, stamp) {
       const mark = longStamp(stamp);
       const inputRows = [[head("Field"), head("Value"), head("Unit"), head("Note")]];
-      inputRows.unshift([str("Snapshot from the browser calculator. " + mark + ". Editing these cells does not recalculate the other sheets.")]);
+      inputRows.unshift([wrapped("Snapshot from the browser calculator. " + mark + ". Editing these cells does not recalculate the other sheets.")]);
       inputRows.splice(1, 0, [str("")]);
       for (const input of model.inputs) {
         const numeric = /^-?\d+(\.\d+)?$/.test(input.value) ? Number(input.value) : input.value;
-        inputRows.push([str(input.label), yellow(numeric), str(input.unit), str(input.note)]);
+        inputRows.push([str(input.label), yellow(numeric), str(input.unit), wrapped(input.note)]);
       }
       const resultRows = [
-        [str("Calculated snapshot. " + mark + ". These values do not change if the Inputs sheet is edited.")],
+        [wrapped("Calculated snapshot. " + mark + ". These values do not change if the Inputs sheet is edited.")],
         [str("")],
         [head("Section"), head("Result"), head("Value"), head("Unit")],
         [str("Status"), str(model.status), str(""), str("")]
       ];
       for (const section of model.sections) {
-        for (const row of section.rows) resultRows.push([str(section.title), str(row.label), str(row.shown), str(row.unit)]);
+        for (const row of section.rows) resultRows.push([str(section.title), str(row.label), str(plainNumber(row.shown)), str(row.unit)]);
       }
-      const bomRows = [[str(mark)], [head("Role"), head("Qty"), head("Cores each"), head("RAM GB each"), head("Cores"), head("RAM GB"), head("Disk")]];
-      for (const row of model.bom.concat([model.total])) bomRows.push(row.map((value) => str(value)));
+      const bomRows = [[wrapped(mark)], [head("Role"), head("Qty"), head("Cores each"), head("RAM GB each"), head("Cores"), head("RAM GB"), head("Disk")]];
+      for (const row of model.bom.concat([model.total])) {
+        bomRows.push(row.map((value, i) => i === row.length - 1 ? wrapped(value) : str(plainNumber(value))));
+      }
       return [
-        { name: "Inputs", widths: [48, 16, 28, 78], rows: inputRows },
-        { name: "Results", widths: [28, 62, 22, 16], rows: resultRows },
-        { name: "Bill of materials", widths: [42, 12, 14, 16, 12, 12, 78], rows: bomRows }
+        { name: "Inputs", widths: [46, 42, 32, 72], rows: inputRows, merges: ["A1:D1"], freeze: 3 },
+        { name: "Results", widths: [24, 62, 18, 16], rows: resultRows, merges: ["A1:D1"], freeze: 3 },
+        { name: "Bill of materials", widths: [42, 12, 14, 16, 12, 12, 72], rows: bomRows, merges: ["A1:G1"], freeze: 2 }
       ];
     }
     const pageName = "multi-site";
