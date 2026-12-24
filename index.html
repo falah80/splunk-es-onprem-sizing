@@ -54,7 +54,6 @@
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 10px;
-      overflow: hidden;
     }
     section h2 {
       margin: 0;
@@ -63,6 +62,7 @@
       font-size: 0.95rem;
       font-weight: 600;
       padding: 0.55rem 0.9rem;
+      border-radius: 9px 9px 0 0;
     }
     .block { padding: 0.35rem 0.9rem 0.8rem; }
     .block h3 {
@@ -119,14 +119,58 @@
     td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     tfoot td { font-weight: 700; background: #e8eef4; }
     .wide { grid-column: 1 / -1; }
+    .chart-note, .export-note { color: var(--muted); font-size: 0.8rem; margin: 0.45rem 0 0; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; }
     button {
-      margin-top: 0.8rem;
       background: #fff;
       border: 1px solid var(--line);
       border-radius: 6px;
       padding: 0.4rem 0.7rem;
       font: inherit;
       cursor: pointer;
+    }
+    button.primary { background: var(--navy); color: #fff; border-color: var(--navy); }
+    button.tip {
+      position: relative;
+      width: 1.15rem;
+      height: 1.15rem;
+      min-width: 1.15rem;
+      margin-left: 0.35rem;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid var(--teal);
+      color: var(--teal);
+      background: #fff;
+      font-size: 0.68rem;
+      font-weight: 700;
+      line-height: 1;
+      flex: 0 0 auto;
+    }
+    button.tip::after {
+      content: attr(data-tip);
+      display: none;
+      position: absolute;
+      z-index: 30;
+      right: 0;
+      top: calc(100% + 0.4rem);
+      width: 17.5rem;
+      padding: 0.55rem 0.65rem;
+      background: #fff;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(15, 44, 76, 0.16);
+      font-size: 0.8rem;
+      font-weight: 400;
+      line-height: 1.35;
+      text-align: left;
+      white-space: normal;
+    }
+    button.tip:hover::after, button.tip:focus::after, button.tip.open::after { display: block; }
+    @media print {
+      body { background: #fff; }
+      .actions, .export-note, button.tip { display: none; }
+      header, section h2, th, output { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     }
     details { margin-top: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.8rem 1rem; }
     details p { margin: 0.4rem 0; color: var(--ink); }
@@ -136,7 +180,7 @@
 <body>
   <header>
     <h1>Splunk sizing calculator</h1>
-    <p>Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Defaults match the 1,000 GB/day recommendation.</p>
+    <p>Enterprise 10.5 with Enterprise Security 8.8. Yellow cells are inputs. Hover a yellow field, or the i beside it, for the note from the workbook. Defaults match the 1,000 GB/day recommendation.</p>
   </header>
   <main>
     <div id="status" class="status ok" role="status"></div>
@@ -207,7 +251,12 @@
           <label class="row">Deployment servers <input name="dsCount" type="number" min="0" step="1" value="1"> <span class="hint">servers</span></label>
           <label class="row">Deployment server cores <input name="dsCores" type="number" min="0" step="1" value="16"></label>
           <label class="row">Deployment server RAM <input name="dsRam" type="number" min="0" step="1" value="32"> <span class="hint">GB</span></label>
-          <button type="button" id="reset">Reset to the recommendation</button>
+          <div class="actions">
+            <button type="button" id="reset">Reset to the recommendation</button>
+            <button type="button" class="primary" id="pdf">Download PDF</button>
+            <button type="button" class="primary" id="xlsx">Download Excel</button>
+          </div>
+          <p class="export-note">PDF and Excel save the numbers currently on this page. The Excel file is a snapshot, so editing it does not recalculate. The workbook in this project still does.</p>
         </form>
       </section>
 
@@ -434,7 +483,7 @@
         + bar("All indexers up", r.perUp)
         + bar("One indexer down", r.perOne)
         + bar("Failure count down", r.perFail)
-        + `</div>`;
+        + `</div><p class="chart-note">The chart compares the design rate with the ingest each indexer actually carries. The failure bar should stay at or under the design rate.</p>`;
       const status = document.getElementById("status");
       status.className = "status " + (r.ready ? "ok" : "warn");
       status.textContent = r.ready
@@ -459,14 +508,392 @@
       const ramSum = roles.reduce((s, row) => s + row[1] * row[3], 0);
       document.getElementById("bom-total").innerHTML = `<tr><td>Total</td><td class="num">${text(qtySum, "int")}</td><td></td><td></td><td class="num">${text(coreSum, "int")}</td><td class="num">${text(ramSum, "int")}</td><td></td></tr>`;
     }
+    const notes = {
+      ingest: "Licensed or planned volume indexed per day.",
+      rate: "Steady rating used to count indexers. 150 GB/day is the ceiling used in the recommendation.",
+      spares: "Extra peers so a failure still leaves the rest inside the design rate. The recommendation uses 2.",
+      failures: "Replication factor 3 is built to survive 2 indexer failures. Disk is sized for this many peers being down.",
+      sizeFromBase: "Yes keeps the larger per-indexer volumes from the pre-spare count, which is what the recommendation does. No divides the same data across every indexer including the spares, which shrinks each LUN and each RAID volume.",
+      hotDays: "Searchable on local NVMe.",
+      coldDays: "Searchable on the SAN. Hot/warm plus cold is the online window.",
+      frozenDays: "Kept off the indexers, after data leaves cold.",
+      frozenCopies: "The recommendation keeps a second copy on a separate system.",
+      rf: "How many raw copies the cluster keeps. Must be at least the search factor.",
+      sf: "How many copies keep tsidx files. Cannot exceed the replication factor.",
+      rawPct: "Splunk's planning figure: compressed raw data is about 15% of the original size.",
+      tsidxPct: "Splunk's planning figure for the index files on a searchable copy.",
+      dmaFactor: "Enterprise Security: accelerated storage per year = daily GB x 3.4, across the indexer tier.",
+      dmaDays: "The 3.4 factor is a one-year figure. Shorten this if summaries are kept for less than a year.",
+      dmaTimesSf: "Yes stores a summary with each searchable copy. The recommendation uses Yes, which turns 3.4 TB into 6.8 TB.",
+      frozenTsidx: "No archives the raw journal only (about 70 TB a copy at the defaults). Yes archives the whole bucket so a thaw skips a rebuild (about 230 TB a copy).",
+      fillPct: "Volumes are sized so a rebuild still lands near this full. 80% leaves 20% free.",
+      nvmeTb: "Enterprise NVMe capacity. 8 x 7.68 TB is the same RAID 10 usable space as 4 x 15.36 TB.",
+      nvmeCount: "RAID 10 needs an even count of at least 2. Usable space is half the raw capacity.",
+      coldStep: "Procurement step. 1 TB rounds 79.1 TB up to 80 TB.",
+      frozenStep: "Procurement step. 10 TB rounds 68.4 TB up to 70 TB.",
+      iopsMin: "Splunk's floor for a volume that holds Splunk data.",
+      iopsTarget: "Splunk's shared-storage example for SSD-class search. Use this when investigators routinely search past 90 days.",
+      idxCores: "Mid-range indexer. 48 vCPU at 2 GHz or faster. High-performance is 48 cores.",
+      idxRam: "Mid-range memory. High-performance is 128 GB. Enterprise Security minimum is 32 GB.",
+      esCount: "A search head cluster needs at least 3, and an odd number.",
+      esCores: "Published Enterprise Security search head specification: 16 physical cores, which is 32 vCPU. RAM stays above the 32 GB minimum.",
+      esRam: "Detections and asset lookups are memory-heavy at this ingest.",
+      ahCount: "Does not run Enterprise Security. Use 3, plus a second deployer, if ad-hoc search must survive a host failure.",
+      ahCores: "Platform minimum for a search head is 16 cores.",
+      ahRam: "Platform minimum RAM is 12 GB. 64 GB is the recommendation for this ingest.",
+      cmCount: "Active and standby.",
+      cmRam: "Headroom for a year of buckets.",
+      depCount: "One deployer per search head cluster. The standalone ad-hoc search head does not need one.",
+      lmCount: "Combined on one host.",
+      dsCount: "Size up if there are several thousand forwarders."
+    };
+    function pdfSafe(text) {
+      return String(text).replace(/[^\x20-\x7E]/g, (ch) => ({
+        "\u2014": "-", "\u2013": "-", "\u00d7": "x", "\u2019": "'", "\u201c": '"', "\u201d": '"'
+      }[ch] || ""));
+    }
+    function pdfEscape(text) {
+      return pdfSafe(text).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    }
+    function wrapPdf(text, width) {
+      const clean = pdfSafe(text);
+      const lines = [];
+      let rest = clean;
+      while (rest.length > width) {
+        let cut = rest.lastIndexOf(" ", width);
+        if (cut < 16) cut = width;
+        lines.push(rest.slice(0, cut));
+        rest = rest.slice(cut).replace(/^\s+/, "");
+      }
+      lines.push(rest);
+      return lines;
+    }
+    function buildPdf(blocks) {
+      const pageW = 595;
+      const pageH = 842;
+      const margin = 46;
+      const pages = [];
+      let commands = [];
+      let y = 0;
+      function startPage() {
+        if (commands.length) pages.push(commands.join("\n"));
+        commands = [];
+        commands.push("0.059 0.173 0.298 rg");
+        commands.push(`0 ${pageH - 36} ${pageW} 36 re f`);
+        commands.push("1 1 1 rg");
+        commands.push(`BT /F2 12 Tf ${margin} ${pageH - 24} Td (${pdfEscape("Splunk sizing calculator")}) Tj ET`);
+        y = pageH - 58;
+      }
+      function ensure(h) {
+        if (y - h < margin) startPage();
+      }
+      function draw(text, size, font, color) {
+        ensure(size + 5);
+        commands.push(color || "0.122 0.161 0.216 rg");
+        commands.push(`BT ${font || "/F1"} ${size} Tf ${margin} ${y - size} Td (${pdfEscape(text)}) Tj ET`);
+        y -= size + 5;
+      }
+      startPage();
+      for (const block of blocks) {
+        const size = block.size || 10;
+        const width = block.width || 96;
+        const lines = wrapPdf(block.text, width);
+        for (const line of lines) draw(line, size, block.font, block.color);
+        if (block.gap) y -= block.gap;
+      }
+      if (commands.length) pages.push(commands.join("\n"));
+      const stamped = pages.map((stream, i) => stream + `\n0.36 0.42 0.48 rg\nBT /F1 9 Tf ${margin} 28 Td (${pdfEscape("Page " + (i + 1) + " of " + pages.length)}) Tj ET`);
+      const objects = [];
+      const offsets = [0];
+      let body = "%PDF-1.4\n";
+      function add(content) {
+        const n = objects.length + 1;
+        objects.push(content);
+        offsets[n] = body.length;
+        body += n + " 0 obj\n" + content + "\nendobj\n";
+        return n;
+      }
+      const nPages = stamped.length;
+      const contentStart = 5;
+      const pageStart = contentStart + nPages;
+      const kids = stamped.map((_, i) => (pageStart + i) + " 0 R").join(" ");
+      add("<< /Type /Catalog /Pages 2 0 R >>");
+      add("<< /Type /Pages /Count " + nPages + " /Kids [" + kids + "] >>");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+      add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+      stamped.forEach((stream) => {
+        add("<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream");
+      });
+      stamped.forEach((_, i) => {
+        add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents " + (contentStart + i) + " 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>");
+      });
+      const xrefAt = body.length;
+      let xref = "xref\n0 " + (objects.length + 1) + "\n";
+      xref += "0000000000 65535 f \n";
+      for (let i = 1; i <= objects.length; i++) xref += String(offsets[i]).padStart(10, "0") + " 00000 n \n";
+      body += xref + "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefAt + "\n%%EOF";
+      return body;
+    }
+    function xmlEscape(value) {
+      return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+    function colLetter(index) {
+      return String.fromCharCode(65 + index);
+    }
+    function sheetXml(rows, widths) {
+      const cols = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
+      const body = rows.map((row, ri) => {
+        const cells = row.map((item, ci) => {
+          if (item.value === "" || item.value == null) return "";
+          const ref = colLetter(ci) + (ri + 1);
+          const style = item.style ? ` s="${item.style}"` : "";
+          if (typeof item.value === "number" && Number.isFinite(item.value)) {
+            return `<c r="${ref}"${style}><v>${item.value}</v></c>`;
+          }
+          return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xmlEscape(item.value)}</t></is></c>`;
+        }).join("");
+        return `<row r="${ri + 1}">${cells}</row>`;
+      }).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${body}</sheetData></worksheet>`;
+    }
+    function crc32(bytes) {
+      let c = ~0;
+      for (let i = 0; i < bytes.length; i++) {
+        c ^= bytes[i];
+        for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+      }
+      return (~c) >>> 0;
+    }
+    function u16(view, offset, value) { view.setUint16(offset, value, true); }
+    function u32(view, offset, value) { view.setUint32(offset, value, true); }
+    function zipStore(files) {
+      const encoder = new TextEncoder();
+      const parts = [];
+      const central = [];
+      let offset = 0;
+      for (const file of files) {
+        const name = encoder.encode(file.name);
+        const data = encoder.encode(file.data);
+        const crc = crc32(data);
+        const local = new Uint8Array(30 + name.length);
+        const view = new DataView(local.buffer);
+        u32(view, 0, 0x04034b50);
+        u16(view, 4, 20);
+        u16(view, 8, 0);
+        u32(view, 14, crc);
+        u32(view, 18, data.length);
+        u32(view, 22, data.length);
+        u16(view, 26, name.length);
+        local.set(name, 30);
+        const cent = new Uint8Array(46 + name.length);
+        const cv = new DataView(cent.buffer);
+        u32(cv, 0, 0x02014b50);
+        u16(cv, 4, 20);
+        u16(cv, 6, 20);
+        u32(cv, 16, crc);
+        u32(cv, 20, data.length);
+        u32(cv, 24, data.length);
+        u16(cv, 28, name.length);
+        u32(cv, 42, offset);
+        cent.set(name, 46);
+        parts.push(local, data);
+        central.push(cent);
+        offset += local.length + data.length;
+      }
+      const centralBytes = central.reduce((sum, part) => sum + part.length, 0);
+      const end = new Uint8Array(22);
+      const ev = new DataView(end.buffer);
+      u32(ev, 0, 0x06054b50);
+      u16(ev, 8, files.length);
+      u16(ev, 10, files.length);
+      u32(ev, 12, centralBytes);
+      u32(ev, 16, offset);
+      const blobParts = parts.concat(central, [end]);
+      const total = blobParts.reduce((sum, part) => sum + part.length, 0);
+      const out = new Uint8Array(total);
+      let cursor = 0;
+      for (const part of blobParts) {
+        out.set(part, cursor);
+        cursor += part.length;
+      }
+      return out;
+    }
+    function workbookXml(sheetNames) {
+      const sheets = sheetNames.map((name, i) => `<sheet name="${xmlEscape(name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("");
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets}</sheets></workbook>`;
+    }
+    function workbookRels(count) {
+      const rows = [];
+      for (let i = 1; i <= count; i++) {
+        rows.push(`<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`);
+      }
+      rows.push(`<Relationship Id="rId${count + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`);
+      return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rows.join("")}</Relationships>`;
+    }
+    const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>
+  <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F2C4C"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4CC"/></patternFill></fill></fills>
+  <borders count="1"><border/></borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+  <cellXfs count="3">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>
+  </cellXfs>
+</styleSheet>`;
+    function buildWorkbook(sheets) {
+      const files = [
+        { name: "[Content_Types].xml", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>` },
+        { name: "_rels/.rels", data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+        { name: "xl/workbook.xml", data: workbookXml(sheets.map((sheet) => sheet.name)) },
+        { name: "xl/_rels/workbook.xml.rels", data: workbookRels(sheets.length) },
+        { name: "xl/styles.xml", data: stylesXml }
+      ];
+      sheets.forEach((sheet, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, data: sheetXml(sheet.rows, sheet.widths) }));
+      return zipStore(files);
+    }
+    function str(value, style) { return { value: value, style: style || 0 }; }
+    function head(value) { return str(value, 1); }
+    function yellow(value) { return str(value, 2); }
+    function fieldLabel(el) {
+      const copy = el.closest("label").cloneNode(true);
+      copy.querySelectorAll("input, select, .hint, .tip").forEach((node) => node.remove());
+      return copy.textContent.replace(/\s+/g, " ").trim();
+    }
+    function pageModel() {
+      const inputs = [...form.querySelectorAll("input, select")].map((el) => ({
+        label: fieldLabel(el),
+        value: el.tagName === "SELECT" ? el.options[el.selectedIndex].text : el.value,
+        unit: el.closest("label").querySelector(".hint")?.textContent.trim() || "",
+        note: notes[el.name] || ""
+      }));
+      const sections = [];
+      let current = null;
+      for (const el of document.getElementById("results").children) {
+        if (el.tagName === "H3") {
+          current = { title: el.textContent.trim(), rows: [] };
+          sections.push(current);
+        } else if (el.classList.contains("result") && current) {
+          current.rows.push({
+            label: el.querySelector(":scope > span").textContent.trim(),
+            shown: el.querySelector("output").textContent.trim(),
+            unit: el.querySelector(".unit")?.textContent.trim() || ""
+          });
+        } else if (el.classList.contains("bars") && current) {
+          for (const bar of el.querySelectorAll(".bar-row")) {
+            const spans = bar.querySelectorAll("span");
+            current.rows.push({ label: spans[0].textContent.trim(), shown: spans[spans.length - 1].textContent.trim(), unit: "GB/day" });
+          }
+        }
+      }
+      const bom = [...document.querySelectorAll("#bom tr")].map((tr) => [...tr.children].map((td) => td.textContent.trim()));
+      const total = [...document.querySelectorAll("#bom-total td")].map((td) => td.textContent.trim());
+      const math = [...document.querySelectorAll("details p")].map((p) => p.textContent.trim());
+      return { status: document.getElementById("status").textContent.trim(), inputs, sections, bom, total, math };
+    }
+    function pdfBlocks(model) {
+      const blocks = [
+        { text: model.status, size: 12, font: "/F2", color: "0.059 0.173 0.298 rg", gap: 6 },
+        { text: "Snapshot of the browser calculator. Enterprise 10.5 with Enterprise Security 8.8.", size: 10, color: "0.36 0.42 0.48 rg", gap: 8 },
+        { text: "1. Inputs", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 }
+      ];
+      for (const input of model.inputs) {
+        blocks.push({ text: input.label + ":  " + input.value + (input.unit ? " " + input.unit : ""), size: 10 });
+        if (input.note) blocks.push({ text: input.note, size: 8, color: "0.36 0.42 0.48 rg", width: 108 });
+      }
+      blocks.push({ text: "2. Results", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 });
+      for (const section of model.sections) {
+        blocks.push({ text: section.title, size: 11, font: "/F2", gap: 1 });
+        for (const row of section.rows) {
+          blocks.push({ text: row.label + ":  " + row.shown + (row.unit ? " " + row.unit : ""), size: 10, width: 100 });
+        }
+      }
+      blocks.push({ text: "3. Server bill of materials", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 });
+      const headers = ["Role", "Qty", "Cores each", "RAM GB each", "Cores", "RAM GB", "Disk"];
+      for (const row of model.bom.concat([model.total])) {
+        blocks.push({ text: headers.map((header, i) => header + " " + (row[i] || "-")).join("   |   "), size: 8, width: 110 });
+      }
+      blocks.push({ text: "How the math works", size: 12, font: "/F2", color: "0.055 0.431 0.431 rg", gap: 2 });
+      for (const paragraph of model.math) blocks.push({ text: paragraph, size: 9, width: 100, gap: 3 });
+      return blocks;
+    }
+    function excelSheets(model) {
+      const inputRows = [[head("Field"), head("Value"), head("Unit"), head("Note")]];
+      inputRows.unshift([str("Snapshot from the browser calculator. Editing these cells does not recalculate the other sheets.")]);
+      inputRows.splice(1, 0, [str("")]);
+      for (const input of model.inputs) {
+        const numeric = /^-?\d+(\.\d+)?$/.test(input.value) ? Number(input.value) : input.value;
+        inputRows.push([str(input.label), yellow(numeric), str(input.unit), str(input.note)]);
+      }
+      const resultRows = [
+        [str("Calculated snapshot. These values do not change if the Inputs sheet is edited.")],
+        [str("")],
+        [head("Section"), head("Result"), head("Value"), head("Unit")],
+        [str("Status"), str(model.status), str(""), str("")]
+      ];
+      for (const section of model.sections) {
+        for (const row of section.rows) resultRows.push([str(section.title), str(row.label), str(row.shown), str(row.unit)]);
+      }
+      const bomRows = [[head("Role"), head("Qty"), head("Cores each"), head("RAM GB each"), head("Cores"), head("RAM GB"), head("Disk")]];
+      for (const row of model.bom.concat([model.total])) bomRows.push(row.map((value) => str(value)));
+      return [
+        { name: "Inputs", widths: [48, 16, 28, 78], rows: inputRows },
+        { name: "Results", widths: [28, 62, 22, 16], rows: resultRows },
+        { name: "Bill of materials", widths: [42, 12, 14, 16, 12, 12, 78], rows: bomRows }
+      ];
+    }
+    function fileStamp() {
+      const now = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return now.getFullYear() + "-" + p(now.getMonth() + 1) + "-" + p(now.getDate());
+    }
+    function saveBlob(blob, name) {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+    }
     const form = document.getElementById("calc");
     const defaults = new FormData(form);
+    function attachNotes() {
+      for (const el of form.querySelectorAll("input, select")) {
+        const note = notes[el.name];
+        if (!note) continue;
+        el.title = note;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tip";
+        btn.textContent = "i";
+        btn.setAttribute("aria-label", note);
+        btn.dataset.tip = note;
+        el.after(btn);
+      }
+    }
     function refresh() { render(calculate(readForm(form))); }
     form.addEventListener("input", refresh);
+    document.addEventListener("click", (event) => {
+      const tip = event.target.closest(".tip");
+      document.querySelectorAll(".tip.open").forEach((el) => { if (el !== tip) el.classList.remove("open"); });
+      if (!tip) return;
+      event.preventDefault();
+      tip.classList.toggle("open");
+    });
     document.getElementById("reset").addEventListener("click", () => {
       for (const [key, value] of defaults.entries()) form.elements[key].value = value;
       refresh();
     });
+    document.getElementById("pdf").addEventListener("click", () => {
+      const pdf = buildPdf(pdfBlocks(pageModel()));
+      saveBlob(new Blob([pdf], { type: "application/pdf" }), "Splunk-ES-Sizing-" + fileStamp() + ".pdf");
+    });
+    document.getElementById("xlsx").addEventListener("click", () => {
+      const bytes = buildWorkbook(excelSheets(pageModel()));
+      saveBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "Splunk-ES-Sizing-" + fileStamp() + ".xlsx");
+    });
+    attachNotes();
     refresh();
   </script>
 </body>
